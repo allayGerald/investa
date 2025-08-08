@@ -82,7 +82,7 @@ export default function TickersIndex({ tickers }: TickersIndexProps) {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Price Management - DSE Stock Tracker" />
+            <Head title="Price Management - Investa" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-6 overflow-x-auto">
                 {/* Header */}
                 <div className="flex items-center justify-between">

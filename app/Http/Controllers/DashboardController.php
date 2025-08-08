@@ -20,6 +20,7 @@ class DashboardController extends Controller
             'summary' => $this->portfolioService->getPortfolioSummary($user),
             'top_performers' => $this->portfolioService->getTopPerformers($user),
             'recent_transactions' => $this->portfolioService->getRecentTransactions($user),
+            'holdings_by_ticker' => $this->portfolioService->getHoldingsByTicker($user)->toArray(),
         ]);
     }
 }

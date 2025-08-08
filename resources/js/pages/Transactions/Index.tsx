@@ -44,7 +44,7 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Transactions - DSE Stock Tracker" />
+            <Head title="Transactions - Investa" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-6">
                 {/* Header */}
                 <div className="flex items-center justify-between">

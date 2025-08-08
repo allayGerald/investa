@@ -43,7 +43,50 @@ class PortfolioService
             ->get();
     }
 
-    private function getUserTransactionsWithCalculations(User $user): Collection
+    public function getHoldingsByTicker(User $user): Collection
+    {
+        $transactions = $this->getUserTransactionsWithCalculations($user);
+        
+        if ($transactions->isEmpty()) {
+            return collect();
+        }
+
+        // Group transactions by ticker and calculate aggregated values
+        $holdings = $transactions->groupBy('ticker.symbol')->map(function ($tickerTransactions) {
+            $ticker = $tickerTransactions->first()->ticker;
+            $totalShares = $tickerTransactions->sum('shares_bought');
+            $totalInvestment = $tickerTransactions->sum('total_amount_paid');
+            $currentValue = $tickerTransactions->sum('current_amount');
+            $profitLoss = $tickerTransactions->sum('profit_loss');
+            $avgPrice = $totalShares > 0 ? $totalInvestment / $totalShares : 0;
+            $currentPrice = $ticker->current_price;
+            
+            return [
+                'ticker_symbol' => $ticker->symbol,
+                'company_name' => $ticker->company_name,
+                'sector' => $ticker->sector,
+                'total_shares' => $totalShares,
+                'average_price' => round($avgPrice, 2),
+                'current_price' => $currentPrice,
+                'total_investment' => $totalInvestment,
+                'current_value' => $currentValue,
+                'profit_loss' => $profitLoss,
+                'profit_loss_percentage' => $totalInvestment > 0 ? round(($profitLoss / $totalInvestment) * 100, 2) : 0,
+            ];
+        })->values();
+
+        // Calculate portfolio weights
+        $totalPortfolioValue = $holdings->sum('current_value');
+        
+        return $holdings->map(function ($holding) use ($totalPortfolioValue) {
+            $holding['portfolio_weight'] = $totalPortfolioValue > 0 
+                ? round(($holding['current_value'] / $totalPortfolioValue) * 100, 2) 
+                : 0;
+            return $holding;
+        })->sortByDesc('current_value')->values();
+    }
+
+    public function getUserTransactionsWithCalculations(User $user): Collection
     {
         return Transaction::forUser($user)
             ->withTickerAndPrice()

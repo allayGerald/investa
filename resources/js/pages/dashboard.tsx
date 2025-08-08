@@ -2,7 +2,8 @@ import { formatCurrency, formatPercentage } from '@/lib/chargeCalculator';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
-import { TrendingUp, TrendingDown, DollarSign, Activity, PlusCircle, BarChart3 } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Activity, PlusCircle, BarChart3, PieChart } from 'lucide-react';
+import PortfolioPieChart from '@/components/PortfolioPieChart';
 
 interface Transaction {
     id: number;
@@ -28,10 +29,25 @@ interface PortfolioSummary {
     unique_tickers: number;
 }
 
+interface Holding {
+    ticker_symbol: string;
+    company_name: string;
+    sector: string;
+    total_shares: number;
+    average_price: number;
+    current_price: number;
+    total_investment: number;
+    current_value: number;
+    profit_loss: number;
+    profit_loss_percentage: number;
+    portfolio_weight: number;
+}
+
 interface DashboardProps {
     summary: PortfolioSummary;
     top_performers: Transaction[];
     recent_transactions: Transaction[];
+    holdings_by_ticker: Holding[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -41,18 +57,18 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function Dashboard({ summary, top_performers, recent_transactions }: DashboardProps) {
+export default function Dashboard({ summary, top_performers, recent_transactions, holdings_by_ticker }: DashboardProps) {
     const isProfitable = summary.total_profit_loss >= 0;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="DSE Stock Tracker - Dashboard" />
+            <Head title="Investa - Dashboard" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-6 overflow-x-auto">
                 {/* Header */}
                 <div className="flex items-center justify-between">
                     <div>
-                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">DSE Portfolio Dashboard</h1>
-                        <p className="text-gray-600 dark:text-gray-400 mt-1">Track your Dar es Salaam Stock Exchange investments</p>
+                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Investa Portfolio Dashboard</h1>
+                        <p className="text-gray-600 dark:text-gray-400 mt-1">Track your investment portfolio performance</p>
                     </div>
                     <Link
                         href="/transactions/create"
@@ -207,6 +223,24 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                             )}
                         </div>
                     </div>
+                </div>
+
+                {/* Portfolio Breakdown by Stock */}
+                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+                    <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-2">
+                            <PieChart className="h-5 w-5 text-blue-600" />
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Portfolio Breakdown by Stock</h2>
+                        </div>
+                        <Link
+                            href="/transactions"
+                            className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                        >
+                            View All Transactions
+                        </Link>
+                    </div>
+                    
+                    <PortfolioPieChart holdings={holdings_by_ticker} />
                 </div>
             </div>
         </AppLayout>

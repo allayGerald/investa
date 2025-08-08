@@ -119,7 +119,7 @@ export default function EditTransaction({ transaction, tickers }: EditTransactio
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Edit Transaction - DSE Stock Tracker" />
+            <Head title="Edit Transaction - Investa" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-6 overflow-x-auto">
                 {/* Header */}
                 <div>

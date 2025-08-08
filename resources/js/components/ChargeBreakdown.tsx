@@ -12,9 +12,9 @@ export default function ChargeBreakdown({ breakdown, className = '' }: ChargeBre
     }
 
     return (
-        <div className={`bg-gray-50 dark:bg-gray-800 rounded-lg p-4 ${className}`}>
+        <div className={`bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-gray-800 dark:to-gray-900 border border-blue-200 dark:border-gray-600 rounded-lg p-4 shadow-sm ${className}`}>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 text-center border-b border-gray-200 dark:border-gray-600 pb-2">
-                Summary Contract Notes - DSE Purchase
+                📋 Transaction Charges
             </h3>
             
             {/* Transaction Summary */}

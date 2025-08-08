@@ -17,13 +17,14 @@ interface CreateTransactionProps {
     tickers: Ticker[];
 }
 
-interface FormData {
+interface TransactionFormData {
     ticker_id: string;
     transaction_date: string;
     shares_bought: string;
     price_per_share: string;
     total_amount_paid: string;
     total_charges: string;
+    [key: string]: string;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -42,7 +43,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function CreateTransaction({ tickers }: CreateTransactionProps) {
-    const { data, setData, post, processing, errors } = useForm<FormData>({
+    const { data, setData, post, processing, errors } = useForm<TransactionFormData>({
         ticker_id: '',
         transaction_date: new Date().toISOString().split('T')[0],
         shares_bought: '',
@@ -108,7 +109,7 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Add Transaction - DSE Stock Tracker" />
+            <Head title="Add Transaction - Investa" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-6 overflow-x-auto">
                 {/* Header */}
                 <div>
@@ -116,9 +117,9 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                     <p className="text-gray-600 dark:text-gray-400 mt-1">Record a new DSE stock purchase</p>
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-3">
+                <div className={`grid gap-6 ${showChargeBreakdown && chargeBreakdown ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
                     {/* Transaction Form */}
-                    <div className="lg:col-span-2">
+                    <div className={showChargeBreakdown && chargeBreakdown ? 'lg:col-span-2' : 'max-w-2xl mx-auto w-full'}>
                         <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
                             <form onSubmit={handleSubmit} className="space-y-6">
                                 {/* Ticker Selection */}
@@ -261,10 +262,15 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                         <p className="text-red-600 text-sm mt-1">{errors.total_charges}</p>
                                     )}
                                     
-                                    {/* Detailed Charge Breakdown */}
-                                    {showChargeBreakdown && chargeBreakdown && (
-                                        <div className="mt-4">
-                                            <ChargeBreakdownComponent breakdown={chargeBreakdown} />
+                                    {/* Charge Breakdown Info */}
+                                    {chargeBreakdown && showChargeBreakdown && (
+                                        <div className="mt-2 text-sm text-blue-600 dark:text-blue-400 lg:hidden">
+                                            💡 Detailed breakdown shown below
+                                        </div>
+                                    )}
+                                    {chargeBreakdown && showChargeBreakdown && (
+                                        <div className="mt-2 text-sm text-blue-600 dark:text-blue-400 hidden lg:block">
+                                            💡 Detailed breakdown shown in sidebar →
                                         </div>
                                     )}
                                 </div>
@@ -311,69 +317,20 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                     </div>
 
                     {/* Charge Breakdown Sidebar */}
-                    <div className="space-y-6">
-                        {chargeBreakdown && showChargeBreakdown && (
-                            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-                                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                                    <Calculator className="h-5 w-5" />
-                                    DSE Charge Breakdown
-                                </h3>
-                                <div className="space-y-3">
-                                    <div className="flex justify-between">
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">Brokerage Commission:</span>
-                                        <span className="text-sm font-medium">{formatCurrency(chargeBreakdown.brokerage)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">VAT (18%):</span>
-                                        <span className="text-sm font-medium">{formatCurrency(chargeBreakdown.vat)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">DSE Levy (0.17%):</span>
-                                        <span className="text-sm font-medium">{formatCurrency(chargeBreakdown.dseLevy)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">CSD&R Levy (0.07%):</span>
-                                        <span className="text-sm font-medium">{formatCurrency(chargeBreakdown.csdrLevy)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">Fidelity Levy (0.02%):</span>
-                                        <span className="text-sm font-medium">{formatCurrency(chargeBreakdown.fidelityLevy)}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-sm text-gray-600 dark:text-gray-400">CMSA Levy (0.14%):</span>
-                                        <span className="text-sm font-medium">{formatCurrency(chargeBreakdown.cmsaLevy)}</span>
-                                    </div>
-                                    <hr className="border-gray-200 dark:border-gray-600" />
-                                    <div className="flex justify-between">
-                                        <span className="font-medium text-gray-900 dark:text-white">Total Charges:</span>
-                                        <span className="font-bold text-gray-900 dark:text-white">{formatCurrency(chargeBreakdown.total)}</span>
-                                    </div>
-                                </div>
+                    {showChargeBreakdown && chargeBreakdown && (
+                        <div className="space-y-6">
+                            <div className="sticky top-6">
+                                <ChargeBreakdownComponent breakdown={chargeBreakdown} />
                             </div>
-                        )}
-
-                        {/* Help Card */}
-                        <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800 p-6">
-                            <h3 className="text-lg font-semibold text-blue-900 dark:text-blue-100 mb-2 flex items-center gap-2">
-                                <Info className="h-5 w-5" />
-                                DSE Charge Calculator
-                            </h3>
-                            <p className="text-sm text-blue-800 dark:text-blue-200 mb-3">
-                                Our calculator automatically computes DSE charges based on official rates:
-                            </p>
-                            <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1">
-                                <li>• Tiered brokerage commission</li>
-                                <li>• VAT on brokerage (18%)</li>
-                                <li>• DSE transaction levy (0.17%)</li>
-                                <li>• CSD&R levy (0.07%)</li>
-                                <li>• Fidelity fund levy (0.02%)</li>
-                                <li>• CMSA levy (0.14%)</li>
-                            </ul>
-                            <p className="text-xs text-blue-700 dark:text-blue-300 mt-3">
-                                You can override calculated charges if needed.
-                            </p>
                         </div>
-                    </div>
+                    )}
+
+                    {/* Mobile Charge Breakdown */}
+                    {showChargeBreakdown && chargeBreakdown && (
+                        <div className="lg:hidden">
+                            <ChargeBreakdownComponent breakdown={chargeBreakdown} />
+                        </div>
+                    )}
                 </div>
             </div>
         </AppLayout>
