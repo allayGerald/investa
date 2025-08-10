@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\StockPrice;
+
 use App\Models\Ticker;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -62,10 +62,8 @@ class TickerSeeder extends Seeder
             }
             
             if (isset($currentPrices[$priceKey])) {
-                StockPrice::create([
-                    'ticker_id' => $ticker->id,
-                    'closing_price' => $currentPrices[$priceKey],
-                    'price_date' => now(),
+                $ticker->update([
+                    'current_price' => $currentPrices[$priceKey]
                 ]);
             }
         }

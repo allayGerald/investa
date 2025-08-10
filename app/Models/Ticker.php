@@ -13,27 +13,19 @@ class Ticker extends Model
         'symbol',
         'company_name',
         'sector',
+        'current_price',
     ];
 
-    public function stockPrices(): HasMany
-    {
-        return $this->hasMany(StockPrice::class);
-    }
+    protected $casts = [
+        'current_price' => 'decimal:2',
+    ];
+
+
 
     public function transactions(): HasMany
     {
         return $this->hasMany(Transaction::class);
     }
 
-    public function getCurrentPrice()
-    {
-        return $this->stockPrices()
-            ->latest('price_date')
-            ->first()?->closing_price ?? 0;
-    }
 
-    public function getCurrentPriceAttribute()
-    {
-        return $this->getCurrentPrice();
-    }
 }

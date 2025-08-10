@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\StockPrice;
+
 use App\Models\Ticker;
 use Illuminate\Http\Request;
 
@@ -14,15 +14,7 @@ class TickerController extends Controller
      */
     public function index()
     {
-        $tickers = Ticker::with(['stockPrices' => function ($query) {
-            $query->latest('price_date')->limit(1);
-        }])->get();
-
-        // Add current_price to each ticker
-        $tickers->each(function ($ticker) {
-            $ticker->current_price = $ticker->current_price;
-        });
-
+        $tickers = Ticker::all();
         return response()->json($tickers);
     }
 
@@ -32,28 +24,16 @@ class TickerController extends Controller
     public function updatePrice(Request $request, Ticker $ticker)
     {
         $validated = $request->validate([
-            'closing_price' => 'required|numeric|min:0',
-            'price_date' => 'required|date',
+            'current_price' => 'required|numeric|min:0',
         ]);
 
-        // Create or update the stock price
-        StockPrice::updateOrCreate(
-            [
-                'ticker_id' => $ticker->id,
-                'price_date' => $validated['price_date'],
-            ],
-            [
-                'closing_price' => $validated['closing_price'],
-            ]
-        );
-
-        $ticker->load(['stockPrices' => function ($query) {
-            $query->latest('price_date')->limit(1);
-        }]);
+        $ticker->update([
+            'current_price' => $validated['current_price']
+        ]);
 
         return response()->json([
             'message' => 'Price updated successfully',
-            'ticker' => $ticker,
+            'ticker' => $ticker->fresh(),
         ]);
     }
 
@@ -65,25 +45,20 @@ class TickerController extends Controller
         $validated = $request->validate([
             'updates' => 'required|array',
             'updates.*.ticker_id' => 'required|exists:tickers,id',
-            'updates.*.closing_price' => 'required|numeric|min:0',
-            'updates.*.price_date' => 'required|date',
+            'updates.*.current_price' => 'required|numeric|min:0',
         ]);
 
+        $updatedCount = 0;
         foreach ($validated['updates'] as $update) {
-            StockPrice::updateOrCreate(
-                [
-                    'ticker_id' => $update['ticker_id'],
-                    'price_date' => $update['price_date'],
-                ],
-                [
-                    'closing_price' => $update['closing_price'],
-                ]
-            );
+            $ticker = Ticker::find($update['ticker_id']);
+            if ($ticker && $ticker->update(['current_price' => $update['current_price']])) {
+                $updatedCount++;
+            }
         }
 
         return response()->json([
             'message' => 'Prices updated successfully',
-            'updated_count' => count($validated['updates']),
+            'updated_count' => $updatedCount,
         ]);
     }
 

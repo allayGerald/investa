@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\Ticker;
-use App\Models\StockPrice;
 use App\Models\Transaction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -27,13 +26,7 @@ class TransactionTest extends TestCase
             'symbol' => 'CRDB',
             'company_name' => 'CRDB Bank PLC',
             'sector' => 'Banking',
-        ]);
-        
-        // Create current price for the ticker
-        StockPrice::factory()->create([
-            'ticker_id' => $this->ticker->id,
-            'closing_price' => 350.00,
-            'price_date' => now()->format('Y-m-d'),
+            'current_price' => 350.00,
         ]);
     }
 
@@ -59,11 +52,12 @@ class TransactionTest extends TestCase
     {
         $transactionData = [
             'ticker_id' => $this->ticker->id,
+            'transaction_type' => 'buy',
             'transaction_date' => '2024-01-15',
-            'shares_bought' => 1000,
+            'shares' => 1000,
             'price_per_share' => 350.00,
             'total_charges' => 12250.00,
-            'total_amount_paid' => 362250.00,
+            'total_amount' => 362250.00,
         ];
 
         $response = $this->actingAs($this->user)
@@ -75,7 +69,8 @@ class TransactionTest extends TestCase
         $this->assertDatabaseHas('transactions', [
             'user_id' => $this->user->id,
             'ticker_id' => $this->ticker->id,
-            'shares_bought' => 1000,
+            'transaction_type' => 'buy',
+            'shares' => 1000,
             'price_per_share' => 350.00,
         ]);
     }
@@ -126,11 +121,12 @@ class TransactionTest extends TestCase
 
         $response->assertSessionHasErrors([
             'ticker_id',
+            'transaction_type',
             'transaction_date',
-            'shares_bought',
+            'shares',
             'price_per_share',
             'total_charges',
-            'total_amount_paid',
+            'total_amount',
         ]);
     }
 
@@ -138,21 +134,23 @@ class TransactionTest extends TestCase
     {
         $invalidData = [
             'ticker_id' => $this->ticker->id,
+            'transaction_type' => 'invalid_type',
             'transaction_date' => '2024-01-15',
-            'shares_bought' => -100,
+            'shares' => -100,
             'price_per_share' => -50.00,
             'total_charges' => -1000.00,
-            'total_amount_paid' => -51000.00,
+            'total_amount' => -51000.00,
         ];
 
         $response = $this->actingAs($this->user)
             ->post('/transactions', $invalidData);
 
         $response->assertSessionHasErrors([
-            'shares_bought',
+            'transaction_type',
+            'shares',
             'price_per_share',
             'total_charges',
-            'total_amount_paid',
+            'total_amount',
         ]);
     }
 }

@@ -11,10 +11,11 @@ interface Transaction {
         symbol: string;
         company_name: string;
     };
+    transaction_type: 'buy' | 'sell';
     transaction_date: string;
-    shares_bought: number;
+    shares: number;
     price_per_share: number;
-    total_amount_paid: number;
+    total_amount: number;
     current_amount: number;
     profit_loss: number;
     profit_loss_percentage: number;
@@ -162,16 +163,25 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                                 recent_transactions.map((transaction) => (
                                     <div key={transaction.id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700 last:border-b-0">
                                         <div>
-                                            <p className="font-medium text-gray-900 dark:text-white">
-                                                {transaction.ticker.symbol}
-                                            </p>
+                                            <div className="flex items-center gap-2 mb-1">
+                                                <p className="font-medium text-gray-900 dark:text-white">
+                                                    {transaction.ticker.symbol}
+                                                </p>
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                                                    transaction.transaction_type === 'buy' 
+                                                        ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
+                                                        : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                                }`}>
+                                                    {transaction.transaction_type.toUpperCase()}
+                                                </span>
+                                            </div>
                                             <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                {transaction.shares_bought} shares @ {formatCurrency(transaction.price_per_share)}
+                                                {transaction.shares} shares @ {formatCurrency(transaction.price_per_share)}
                                             </p>
                                         </div>
                                         <div className="text-right">
                                             <p className="font-medium text-gray-900 dark:text-white">
-                                                {formatCurrency(transaction.total_amount_paid)}
+                                                {formatCurrency(transaction.total_amount)}
                                             </p>
                                             <p className="text-sm text-gray-600 dark:text-gray-400">
                                                 {new Date(transaction.transaction_date).toLocaleDateString()}
@@ -199,7 +209,7 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                                                 {transaction.ticker.symbol}
                                             </p>
                                             <p className="text-sm text-gray-600 dark:text-gray-400">
-                                                {transaction.shares_bought} shares
+                                                {transaction.shares} shares
                                             </p>
                                         </div>
                                         <div className="text-right">

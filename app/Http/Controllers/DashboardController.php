@@ -15,7 +15,7 @@ class DashboardController extends Controller
     public function index()
     {
         $user = Auth::user();
-        
+
         return Inertia::render('dashboard', [
             'summary' => $this->portfolioService->getPortfolioSummary($user),
             'top_performers' => $this->portfolioService->getTopPerformers($user),

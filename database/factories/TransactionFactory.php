@@ -35,13 +35,26 @@ class TransactionFactory extends Factory
         return [
             'user_id' => User::factory(),
             'ticker_id' => Ticker::factory(),
+            'transaction_type' => 'buy', // Default to buy, can be overridden
             'transaction_date' => $this->faker->dateTimeBetween('-2 years', 'now')->format('Y-m-d'),
-            'shares_bought' => $shares,
+            'shares' => $shares,
             'price_per_share' => $pricePerShare,
             'total_charges' => round($charges, 2),
-            'total_amount_paid' => round($totalAmount, 2),
+            'total_amount' => round($totalAmount, 2),
             'created_at' => now(),
             'updated_at' => now(),
         ];
+    }
+
+    /**
+     * Create a sell transaction
+     */
+    public function sell(): static
+    {
+        return $this->state(function (array $attributes) {
+            return [
+                'transaction_type' => 'sell',
+            ];
+        });
     }
 }

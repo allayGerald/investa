@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\Ticker;
-use App\Models\StockPrice;
 use App\Models\Transaction;
 use App\Services\PortfolioService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,26 +25,17 @@ class PortfolioTest extends TestCase
             'symbol' => 'CRDB',
             'company_name' => 'CRDB Bank PLC',
             'sector' => 'Banking',
+            'current_price' => 400.00,
         ]);
         
         $this->ticker2 = Ticker::factory()->create([
             'symbol' => 'NMB',
             'company_name' => 'NMB Bank PLC',
             'sector' => 'Banking',
+            'current_price' => 2500.00,
         ]);
         
-        // Create current prices for the tickers
-        StockPrice::factory()->create([
-            'ticker_id' => $this->ticker1->id,
-            'closing_price' => 400.00,
-            'price_date' => now()->format('Y-m-d'),
-        ]);
-        
-        StockPrice::factory()->create([
-            'ticker_id' => $this->ticker2->id,
-            'closing_price' => 2500.00,
-            'price_date' => now()->format('Y-m-d'),
-        ]);
+
     }
 
     public function test_portfolio_summary_calculates_correctly()
@@ -54,17 +44,19 @@ class PortfolioTest extends TestCase
         Transaction::factory()->create([
             'user_id' => $this->user->id,
             'ticker_id' => $this->ticker1->id,
-            'shares_bought' => 1000,
+            'transaction_type' => 'buy',
+            'shares' => 1000,
             'price_per_share' => 350.00,
-            'total_amount_paid' => 362250.00, // Including charges
+            'total_amount' => 362250.00, // Including charges
         ]);
 
         Transaction::factory()->create([
             'user_id' => $this->user->id,
             'ticker_id' => $this->ticker2->id,
-            'shares_bought' => 100,
+            'transaction_type' => 'buy',
+            'shares' => 100,
             'price_per_share' => 2000.00,
-            'total_amount_paid' => 202000.00, // Including charges
+            'total_amount' => 202000.00, // Including charges
         ]);
 
         $summary = $this->portfolioService->getPortfolioSummary($this->user);
@@ -102,9 +94,10 @@ class PortfolioTest extends TestCase
         Transaction::factory()->create([
             'user_id' => $this->user->id,
             'ticker_id' => $this->ticker1->id,
-            'shares_bought' => 500,
+            'transaction_type' => 'buy',
+            'shares' => 500,
             'price_per_share' => 300.00,
-            'total_amount_paid' => 156000.00,
+            'total_amount' => 156000.00,
         ]);
 
         $response = $this->actingAs($this->user)
@@ -132,18 +125,20 @@ class PortfolioTest extends TestCase
         Transaction::factory()->create([
             'user_id' => $this->user->id,
             'ticker_id' => $this->ticker1->id,
-            'shares_bought' => 1000,
+            'transaction_type' => 'buy',
+            'shares' => 1000,
             'price_per_share' => 300.00, // Current: 400, so profit
-            'total_amount_paid' => 312000.00, // 300k + 12k charges
+            'total_amount' => 312000.00, // 300k + 12k charges
         ]);
 
         // NMB: bought at 3000, current 2500 = 16.67% loss
         Transaction::factory()->create([
             'user_id' => $this->user->id,
             'ticker_id' => $this->ticker2->id,
-            'shares_bought' => 100,
+            'transaction_type' => 'buy',
+            'shares' => 100,
             'price_per_share' => 3000.00, // Current: 2500, so loss
-            'total_amount_paid' => 305000.00, // 300k + 5k charges
+            'total_amount' => 305000.00, // 300k + 5k charges
         ]);
 
         $topPerformers = $this->portfolioService->getTopPerformers($this->user, 5);

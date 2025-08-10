@@ -10,10 +10,11 @@ interface Transaction {
         symbol: string;
         company_name: string;
     };
+    transaction_type: 'buy' | 'sell';
     transaction_date: string;
-    shares_bought: number;
+    shares: number;
     price_per_share: number;
-    total_amount_paid: number;
+    total_amount: number;
     total_charges: number;
     current_amount: number;
     profit_loss: number;
@@ -74,6 +75,9 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
                                                 Date & Ticker
                                             </th>
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                                                Type
+                                            </th>
+                                            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
                                                 Shares & Price
                                             </th>
                                             <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
@@ -101,9 +105,18 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-4">
+                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                                        transaction.transaction_type === 'buy' 
+                                                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
+                                                            : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                                    }`}>
+                                                        {transaction.transaction_type.toUpperCase()}
+                                                    </span>
+                                                </td>
+                                                <td className="px-4 py-4">
                                                     <div>
                                                         <div className="text-sm text-gray-900 dark:text-white">
-                                                            {transaction.shares_bought.toLocaleString()} shares
+                                                            {transaction.shares.toLocaleString()} shares
                                                         </div>
                                                         <div className="text-xs text-gray-500 dark:text-gray-400">
                                                             @ {formatCurrency(transaction.price_per_share)}
@@ -113,7 +126,7 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
                                                 <td className="px-4 py-4">
                                                     <div>
                                                         <div className="text-sm font-medium text-gray-900 dark:text-white">
-                                                            {formatCurrency(transaction.total_amount_paid)}
+                                                            {formatCurrency(transaction.total_amount)}
                                                         </div>
                                                         <div className="text-xs text-gray-500 dark:text-gray-400">
                                                             Now: {formatCurrency(transaction.current_amount)}
@@ -173,6 +186,13 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
                                                     <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
                                                         {transaction.ticker.symbol}
                                                     </h3>
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                                                        transaction.transaction_type === 'buy' 
+                                                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
+                                                            : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                                    }`}>
+                                                        {transaction.transaction_type.toUpperCase()}
+                                                    </span>
                                                     {transaction.profit_loss >= 0 ? (
                                                         <TrendingUp className="h-4 w-4 text-green-500" />
                                                     ) : (
@@ -203,7 +223,7 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
                                             <div>
                                                 <p className="text-gray-500 dark:text-gray-400">Shares</p>
                                                 <p className="font-medium text-gray-900 dark:text-white">
-                                                    {transaction.shares_bought.toLocaleString()}
+                                                    {transaction.shares.toLocaleString()}
                                                 </p>
                                             </div>
                                             <div>
@@ -213,9 +233,9 @@ export default function TransactionsIndex({ transactions }: TransactionsIndexPro
                                                 </p>
                                             </div>
                                             <div>
-                                                <p className="text-gray-500 dark:text-gray-400">Total Paid</p>
+                                                <p className="text-gray-500 dark:text-gray-400">Total Amount</p>
                                                 <p className="font-medium text-gray-900 dark:text-white">
-                                                    {formatCurrency(transaction.total_amount_paid)}
+                                                    {formatCurrency(transaction.total_amount)}
                                                 </p>
                                             </div>
                                             <div>

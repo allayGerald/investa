@@ -11,7 +11,7 @@ class TransactionService
     public function getUserTransactions(User $user): Collection
     {
         return Transaction::forUser($user)
-            ->withTickerAndPrice()
+            ->with('ticker')
             ->orderByDate()
             ->get();
     }

@@ -14,18 +14,19 @@ class Transaction extends Model
     protected $fillable = [
         'user_id',
         'ticker_id',
+        'transaction_type',
         'transaction_date',
-        'shares_bought',
+        'shares',
         'price_per_share',
-        'total_amount_paid',
+        'total_amount',
         'total_charges',
     ];
 
     protected $casts = [
         'transaction_date' => 'date',
-        'shares_bought' => 'integer',
+        'shares' => 'integer',
         'price_per_share' => 'decimal:2',
-        'total_amount_paid' => 'decimal:2',
+        'total_amount' => 'decimal:2',
         'total_charges' => 'decimal:2',
     ];
 
@@ -50,12 +51,7 @@ class Transaction extends Model
         return $query->where('user_id', $user->id);
     }
 
-    public function scopeWithTickerAndPrice(Builder $query): Builder
-    {
-        return $query->with(['ticker.stockPrices' => function ($query) {
-            $query->latest('price_date')->limit(1);
-        }]);
-    }
+
 
     public function scopeOrderByDate(Builder $query, string $direction = 'desc'): Builder
     {
@@ -64,29 +60,51 @@ class Transaction extends Model
 
     public function scopeTopPerformers(Builder $query, int $limit = 5): Builder
     {
-        return $query->orderByRaw('(shares_bought * (SELECT closing_price FROM stock_prices WHERE ticker_id = transactions.ticker_id ORDER BY price_date DESC LIMIT 1) - total_amount_paid) / total_amount_paid DESC')
+        return $query->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
+                    ->where('transaction_type', 'buy')
+                    ->orderByRaw('(shares * tickers.current_price - total_amount) / total_amount DESC')
                     ->limit($limit);
+    }
+
+    public function scopeBuyTransactions(Builder $query): Builder
+    {
+        return $query->where('transaction_type', 'buy');
+    }
+
+    public function scopeSellTransactions(Builder $query): Builder
+    {
+        return $query->where('transaction_type', 'sell');
     }
     public function currentAmount(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->shares_bought * $this->ticker->current_price
+            get: fn () => $this->shares * ($this->ticker->current_price ?? 0)
         );
     }
 
     public function profitLoss(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->current_amount - $this->total_amount_paid
+            get: fn () => $this->current_amount - $this->total_amount
         );
     }
 
     public function profitLossPercentage(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->total_amount_paid > 0 
-                ? round(($this->profit_loss / $this->total_amount_paid) * 100, 2)
+            get: fn () => $this->total_amount > 0 
+                ? round(($this->profit_loss / $this->total_amount) * 100, 2)
                 : 0
         );
+    }
+
+    public function isBuy(): bool
+    {
+        return $this->transaction_type === 'buy';
+    }
+
+    public function isSell(): bool
+    {
+        return $this->transaction_type === 'sell';
     }
 }

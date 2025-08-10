@@ -1,4 +1,4 @@
-import { calculateDSECharges, formatCurrency, type ChargeBreakdown } from '@/lib/chargeCalculator';
+import { calculateDSECharges, calculateTotalAmount, formatCurrency, type ChargeBreakdown } from '@/lib/chargeCalculator';
 import ChargeBreakdownComponent from '@/components/ChargeBreakdown';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -17,14 +17,14 @@ interface CreateTransactionProps {
     tickers: Ticker[];
 }
 
-interface TransactionFormData {
+interface TransactionFormData extends Record<string, string> {
     ticker_id: string;
+    transaction_type: string;
     transaction_date: string;
-    shares_bought: string;
+    shares: string;
     price_per_share: string;
-    total_amount_paid: string;
+    total_amount: string;
     total_charges: string;
-    [key: string]: string;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -43,12 +43,13 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 export default function CreateTransaction({ tickers }: CreateTransactionProps) {
-    const { data, setData, post, processing, errors } = useForm<TransactionFormData>({
+    const { data, setData, post, processing, errors } = useForm({
         ticker_id: '',
+        transaction_type: 'buy',
         transaction_date: new Date().toISOString().split('T')[0],
-        shares_bought: '',
+        shares: '',
         price_per_share: '',
-        total_amount_paid: '',
+        total_amount: '',
         total_charges: '',
     });
 
@@ -58,8 +59,8 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
 
     // Calculate charges when shares or price changes
     useEffect(() => {
-        if (data.shares_bought && data.price_per_share) {
-            const shares = parseFloat(data.shares_bought);
+        if (data.shares && data.price_per_share) {
+            const shares = parseFloat(data.shares);
             const pricePerShare = parseFloat(data.price_per_share);
             
             if (!isNaN(shares) && !isNaN(pricePerShare) && shares > 0 && pricePerShare > 0) {
@@ -68,30 +69,34 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                 setChargeBreakdown(charges);
                 
                 if (useCalculatedCharges) {
+                    const transactionType = data.transaction_type as 'buy' | 'sell';
+                    const totalAmount = calculateTotalAmount(grossAmount, charges.total, transactionType);
                     setData(prev => ({
                         ...prev,
                         total_charges: charges.total.toString(),
-                        total_amount_paid: (grossAmount + charges.total).toString(),
+                        total_amount: totalAmount.toString(),
                     }));
                 }
             }
         } else {
             setChargeBreakdown(null);
         }
-    }, [data.shares_bought, data.price_per_share, useCalculatedCharges]);
+    }, [data.shares, data.price_per_share, data.transaction_type, useCalculatedCharges]);
 
     // Update total amount when charges change manually
     useEffect(() => {
-        if (data.shares_bought && data.price_per_share && data.total_charges && !useCalculatedCharges) {
-            const shares = parseFloat(data.shares_bought);
+        if (data.shares && data.price_per_share && data.total_charges && !useCalculatedCharges) {
+            const shares = parseFloat(data.shares);
             const pricePerShare = parseFloat(data.price_per_share);
             const charges = parseFloat(data.total_charges);
             
             if (!isNaN(shares) && !isNaN(pricePerShare) && !isNaN(charges)) {
                 const grossAmount = shares * pricePerShare;
+                const transactionType = data.transaction_type as 'buy' | 'sell';
+                const totalAmount = calculateTotalAmount(grossAmount, charges, transactionType);
                 setData(prev => ({
                     ...prev,
-                    total_amount_paid: (grossAmount + charges).toString(),
+                    total_amount: totalAmount.toString(),
                 }));
             }
         }
@@ -103,8 +108,8 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
     };
 
     const selectedTicker = tickers.find(t => t.id.toString() === data.ticker_id);
-    const grossAmount = data.shares_bought && data.price_per_share 
-        ? parseFloat(data.shares_bought) * parseFloat(data.price_per_share) 
+    const grossAmount = data.shares && data.price_per_share 
+        ? parseFloat(data.shares) * parseFloat(data.price_per_share) 
         : 0;
 
     return (
@@ -145,6 +150,25 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                     )}
                                 </div>
 
+                                {/* Transaction Type */}
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Transaction Type
+                                    </label>
+                                    <select
+                                        value={data.transaction_type}
+                                        onChange={e => setData('transaction_type', e.target.value)}
+                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                        required
+                                    >
+                                        <option value="buy">Buy</option>
+                                        <option value="sell">Sell</option>
+                                    </select>
+                                    {errors.transaction_type && (
+                                        <p className="text-red-600 text-sm mt-1">{errors.transaction_type}</p>
+                                    )}
+                                </div>
+
                                 {/* Transaction Date */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -166,19 +190,19 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                 <div className="grid gap-4 md:grid-cols-2">
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                            Shares Bought
+                                            {data.transaction_type === 'buy' ? 'Shares to Buy' : 'Shares to Sell'}
                                         </label>
                                         <input
                                             type="number"
                                             min="1"
-                                            value={data.shares_bought}
-                                            onChange={e => setData('shares_bought', e.target.value)}
+                                            value={data.shares}
+                                            onChange={e => setData('shares', e.target.value)}
                                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
                                             placeholder="e.g., 100"
                                             required
                                         />
-                                        {errors.shares_bought && (
-                                            <p className="text-red-600 text-sm mt-1">{errors.shares_bought}</p>
+                                        {errors.shares && (
+                                            <p className="text-red-600 text-sm mt-1">{errors.shares}</p>
                                         )}
                                     </div>
 
@@ -278,21 +302,27 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                 {/* Total Amount Paid */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        Total Amount Paid (TZS)
+                                        {data.transaction_type === 'buy' ? 'Total Amount Paid (TZS)' : 'Total Amount Received (TZS)'}
                                     </label>
                                     <input
                                         type="number"
                                         step="0.01"
                                         min="0"
-                                        value={data.total_amount_paid}
-                                        onChange={e => setData('total_amount_paid', e.target.value)}
+                                        value={data.total_amount}
+                                        onChange={e => setData('total_amount', e.target.value)}
                                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
                                         placeholder="e.g., 9994435.20"
                                         required
                                     />
-                                    {errors.total_amount_paid && (
-                                        <p className="text-red-600 text-sm mt-1">{errors.total_amount_paid}</p>
+                                    {errors.total_amount && (
+                                        <p className="text-red-600 text-sm mt-1">{errors.total_amount}</p>
                                     )}
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                        {data.transaction_type === 'buy' 
+                                            ? 'For buy transactions: Gross Amount + Total Charges' 
+                                            : 'For sell transactions: Gross Amount - Total Charges'
+                                        }
+                                    </p>
                                 </div>
 
                                 {/* Submit Button */}

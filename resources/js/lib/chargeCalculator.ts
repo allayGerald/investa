@@ -147,3 +147,16 @@ export function formatCurrency(amount: number): string {
 export function formatPercentage(percentage: number): string {
     return `${percentage.toFixed(2)}%`;
 }
+
+/**
+ * Calculate total amount based on transaction type
+ * For buy: total = gross + charges (user pays more)
+ * For sell: total = gross - charges (user receives less)
+ */
+export function calculateTotalAmount(grossAmount: number, totalCharges: number, transactionType: 'buy' | 'sell'): number {
+    if (transactionType === 'buy') {
+        return grossAmount + totalCharges;
+    } else {
+        return grossAmount - totalCharges;
+    }
+}
