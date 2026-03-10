@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpdateTickerPriceRequest;
 use App\Models\Ticker;
 use App\Services\TickerService;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class TickerController extends Controller
@@ -13,12 +14,33 @@ class TickerController extends Controller
         private TickerService $tickerService
     ) {}
 
-    public function index()
+    public function index(Request $request)
     {
-        $tickers = $this->tickerService->getAllTickers();
+        $filters = $request->only(['per_page', 'search']);
+        
+        // Validate per_page parameter
+        if (isset($filters['per_page'])) {
+            $filters['per_page'] = (int) $filters['per_page'];
+            if (!in_array($filters['per_page'], [5, 10, 15, 25, 50])) {
+                $filters['per_page'] = 15; // Default fallback
+            }
+        }
+
+        $tickers = $this->tickerService->getPaginatedTickers($filters);
 
         return Inertia::render('Tickers/Index', [
-            'tickers' => $tickers,
+            'tickers' => $tickers->items(),
+            'pagination' => [
+                'current_page' => $tickers->currentPage(),
+                'last_page' => $tickers->lastPage(),
+                'per_page' => $tickers->perPage(),
+                'total' => $tickers->total(),
+                'from' => $tickers->firstItem(),
+                'to' => $tickers->lastItem(),
+                'has_more_pages' => $tickers->hasMorePages(),
+                'links' => $tickers->linkCollection(),
+            ],
+            'filters' => $filters,
         ]);
     }
 

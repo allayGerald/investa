@@ -30,9 +30,9 @@ class TransactionController extends Controller
         $validated = $request->validate([
             'ticker_id' => 'required|exists:tickers,id',
             'transaction_date' => 'required|date',
-            'shares_bought' => 'required|integer|min:1',
+            'shares' => 'required|integer|min:1',
             'price_per_share' => 'required|numeric|min:0',
-            'total_amount_paid' => 'required|numeric|min:0',
+            'total_amount' => 'required|numeric|min:0',
             'total_charges' => 'required|numeric|min:0',
         ]);
 
@@ -64,9 +64,9 @@ class TransactionController extends Controller
         $validated = $request->validate([
             'ticker_id' => 'required|exists:tickers,id',
             'transaction_date' => 'required|date',
-            'shares_bought' => 'required|integer|min:1',
+            'shares' => 'required|integer|min:1',
             'price_per_share' => 'required|numeric|min:0',
-            'total_amount_paid' => 'required|numeric|min:0',
+            'total_amount' => 'required|numeric|min:0',
             'total_charges' => 'required|numeric|min:0',
         ]);
 

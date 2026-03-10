@@ -13,6 +13,25 @@ class TickerService
         return Ticker::orderBy('symbol')->get();
     }
 
+    public function getPaginatedTickers(array $filters = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        $perPage = $filters['per_page'] ?? 15;
+        $search = $filters['search'] ?? null;
+
+        $query = Ticker::orderBy('symbol');
+
+        // Apply search filter
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('symbol', 'like', '%' . $search . '%')
+                  ->orWhere('company_name', 'like', '%' . $search . '%')
+                  ->orWhere('sector', 'like', '%' . $search . '%');
+            });
+        }
+
+        return $query->paginate($perPage);
+    }
+
     public function updateTickerPrice(Ticker $ticker, float $price): bool
     {
         return $ticker->update(['current_price' => $price]);

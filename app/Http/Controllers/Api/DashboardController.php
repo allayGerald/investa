@@ -17,8 +17,8 @@ class DashboardController extends Controller
         $transactions = $user->transactions()->with('ticker')->get();
 
         // Calculate portfolio summary
-        $totalInvestment = $transactions->sum('total_amount_paid');
-        $currentValue = $transactions->sum('current_amount');
+        $totalInvestment = $transactions->sum('total_amount');
+        $currentValue = $transactions->sum(fn($t) => $t->current_amount);
         $totalProfitLoss = $currentValue - $totalInvestment;
         $totalProfitLossPercentage = $totalInvestment > 0 
             ? round(($totalProfitLoss / $totalInvestment) * 100, 2)
@@ -30,7 +30,7 @@ class DashboardController extends Controller
 
         // Get top performers (by profit/loss percentage)
         $topPerformers = $transactions
-            ->sortByDesc('profit_loss_percentage')
+            ->sortByDesc(fn($t) => $t->profit_loss_percentage)
             ->take(5)
             ->values();
 

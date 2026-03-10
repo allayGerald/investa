@@ -8,6 +8,7 @@ import PortfolioPieChart from '@/components/PortfolioPieChart';
 interface Transaction {
     id: number;
     ticker: {
+        id: number;
         symbol: string;
         company_name: string;
     };
@@ -31,6 +32,7 @@ interface PortfolioSummary {
 }
 
 interface Holding {
+    ticker_id: number;
     ticker_symbol: string;
     company_name: string;
     sector: string;
@@ -145,6 +147,24 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                     </div>
                 </div>
 
+                {/* Portfolio Breakdown by Stock */}
+                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
+                    <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-2">
+                            <PieChart className="h-5 w-5 text-blue-600" />
+                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Portfolio Breakdown by Stock</h2>
+                        </div>
+                        <Link
+                            href="/transactions"
+                            className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                        >
+                            View All Transactions
+                        </Link>
+                    </div>
+                    
+                    <PortfolioPieChart holdings={holdings_by_ticker} />
+                </div>
+
                 {/* Recent Activity and Top Performers */}
                 <div className="grid gap-6 md:grid-cols-2">
                     {/* Recent Transactions */}
@@ -163,18 +183,9 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                                 recent_transactions.map((transaction) => (
                                     <div key={transaction.id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700 last:border-b-0">
                                         <div>
-                                            <div className="flex items-center gap-2 mb-1">
-                                                <p className="font-medium text-gray-900 dark:text-white">
-                                                    {transaction.ticker.symbol}
-                                                </p>
-                                                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
-                                                    transaction.transaction_type === 'buy' 
-                                                        ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
-                                                        : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-                                                }`}>
-                                                    {transaction.transaction_type.toUpperCase()}
-                                                </span>
-                                            </div>
+                                            <p className="font-medium text-gray-900 dark:text-white">
+                                                {transaction.ticker.symbol}
+                                            </p>
                                             <p className="text-sm text-gray-600 dark:text-gray-400">
                                                 {transaction.shares} shares @ {formatCurrency(transaction.price_per_share)}
                                             </p>
@@ -203,9 +214,13 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                         <div className="space-y-3">
                             {top_performers.length > 0 ? (
                                 top_performers.map((transaction) => (
-                                    <div key={transaction.id} className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700 last:border-b-0">
+                                    <Link 
+                                        key={transaction.id} 
+                                        href={`/stocks/${transaction.ticker.id}`}
+                                        className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-700 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors group"
+                                    >
                                         <div>
-                                            <p className="font-medium text-gray-900 dark:text-white">
+                                            <p className="font-medium text-gray-900 dark:text-white group-hover:text-blue-600">
                                                 {transaction.ticker.symbol}
                                             </p>
                                             <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -224,7 +239,7 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                                                 {formatPercentage(transaction.profit_loss_percentage)}
                                             </p>
                                         </div>
-                                    </div>
+                                    </Link>
                                 ))
                             ) : (
                                 <p className="text-gray-600 dark:text-gray-400 text-center py-4">
@@ -233,24 +248,6 @@ export default function Dashboard({ summary, top_performers, recent_transactions
                             )}
                         </div>
                     </div>
-                </div>
-
-                {/* Portfolio Breakdown by Stock */}
-                <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-                    <div className="flex items-center justify-between mb-6">
-                        <div className="flex items-center gap-2">
-                            <PieChart className="h-5 w-5 text-blue-600" />
-                            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Portfolio Breakdown by Stock</h2>
-                        </div>
-                        <Link
-                            href="/transactions"
-                            className="text-blue-600 hover:text-blue-700 text-sm font-medium"
-                        >
-                            View All Transactions
-                        </Link>
-                    </div>
-                    
-                    <PortfolioPieChart holdings={holdings_by_ticker} />
                 </div>
             </div>
         </AppLayout>

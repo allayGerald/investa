@@ -27,5 +27,10 @@ class Ticker extends Model
         return $this->hasMany(Transaction::class);
     }
 
+    public function dividends(): HasMany
+    {
+        return $this->hasMany(Dividend::class);
+    }
+
 
 }

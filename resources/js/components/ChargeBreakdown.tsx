@@ -83,8 +83,8 @@ export default function ChargeBreakdown({ breakdown, className = '' }: ChargeBre
                     
                     {/* VAT on Gross Brokerage */}
                     <div className="px-3 py-2 grid grid-cols-3 gap-4 text-sm">
-                        <span className="text-gray-700 dark:text-gray-300">VAT (18%) on Gross Brokerage</span>
-                        <span className="text-center text-gray-600 dark:text-gray-400">18.00%</span>
+                        <span className="text-gray-700 dark:text-gray-300">VAT (16%) on Gross Brokerage</span>
+                        <span className="text-center text-gray-600 dark:text-gray-400">16.00%</span>
                         <span className="text-right font-medium text-gray-900 dark:text-white">
                             {formatCurrency(breakdown.vat).replace('TZS', '').trim()}
                         </span>

@@ -1,9 +1,11 @@
 import { formatCurrency } from '@/lib/chargeCalculator';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, useForm } from '@inertiajs/react';
-import { useState } from 'react';
-import { TrendingUp, Edit, Save, X } from 'lucide-react';
+import { Head, useForm, router } from '@inertiajs/react';
+import { useState, useEffect } from 'react';
+import { TrendingUp, Edit, Save, X, Search } from 'lucide-react';
+import Pagination from '@/components/Pagination';
+import PerPageSelector from '@/components/PerPageSelector';
 
 interface Ticker {
     id: number;
@@ -13,8 +15,30 @@ interface Ticker {
     current_price: number;
 }
 
+interface PaginationData {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    has_more_pages: boolean;
+    links: Array<{
+        url: string | null;
+        label: string;
+        active: boolean;
+    }>;
+}
+
+interface Filters {
+    per_page?: number;
+    search?: string;
+}
+
 interface TickersIndexProps {
     tickers: Ticker[];
+    pagination: PaginationData;
+    filters: Filters;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -28,9 +52,11 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function TickersIndex({ tickers }: TickersIndexProps) {
+export default function TickersIndex({ tickers, pagination, filters }: TickersIndexProps) {
     const [editingTicker, setEditingTicker] = useState<number | null>(null);
     const [bulkUpdateMode, setBulkUpdateMode] = useState(false);
+    const [searchTerm, setSearchTerm] = useState(filters.search || '');
+    const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(null);
     
     const { data, setData, put, processing } = useForm({
         closing_price: '',
@@ -40,6 +66,34 @@ export default function TickersIndex({ tickers }: TickersIndexProps) {
     const { data: bulkData, setData: setBulkData, post: postBulk, processing: bulkProcessing } = useForm({
         updates: [] as Array<{ticker_id: number, closing_price: number, price_date: string}>,
     });
+
+    // Handle search with debouncing
+    useEffect(() => {
+        if (searchTimeout) {
+            clearTimeout(searchTimeout);
+        }
+
+        const timeout = setTimeout(() => {
+            const url = new URL(window.location.href);
+            if (searchTerm) {
+                url.searchParams.set('search', searchTerm);
+            } else {
+                url.searchParams.delete('search');
+            }
+            url.searchParams.delete('page'); // Reset to first page when searching
+            
+            router.visit(url.toString(), {
+                preserveState: true,
+                preserveScroll: true,
+            });
+        }, 500);
+
+        setSearchTimeout(timeout);
+
+        return () => {
+            if (timeout) clearTimeout(timeout);
+        };
+    }, [searchTerm]);
 
     const handleEditPrice = (ticker: Ticker) => {
         setEditingTicker(ticker.id);
@@ -85,19 +139,34 @@ export default function TickersIndex({ tickers }: TickersIndexProps) {
             <Head title="Price Management - Investa" />
             <div className="flex h-full flex-1 flex-col gap-6 rounded-xl p-6 overflow-x-auto">
                 {/* Header */}
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
                     <div>
-                        <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Price Management</h1>
-                        <p className="text-gray-600 dark:text-gray-400 mt-1">Update current stock prices for accurate portfolio calculations</p>
+                        <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Price Management</h1>
+                        <p className="text-gray-600 dark:text-gray-400 mt-1">Update current stock prices</p>
                     </div>
-                    <div className="flex gap-3">
-                        <button
-                            onClick={() => setBulkUpdateMode(!bulkUpdateMode)}
-                            className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors"
-                        >
-                            <TrendingUp className="h-4 w-4" />
-                            {bulkUpdateMode ? 'Cancel Bulk Update' : 'Bulk Update Prices'}
-                        </button>
+                    
+                    {/* Search and Controls */}
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                        <div className="relative">
+                            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                            <input
+                                type="text"
+                                placeholder="Search tickers..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            />
+                        </div>
+                        <PerPageSelector currentPerPage={pagination.per_page} />
+                        <div className="flex space-x-3">
+                            <button
+                                onClick={() => setBulkUpdateMode(!bulkUpdateMode)}
+                                className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors"
+                            >
+                                <TrendingUp className="h-4 w-4" />
+                                {bulkUpdateMode ? 'Cancel Bulk Update' : 'Bulk Update Prices'}
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -220,6 +289,9 @@ export default function TickersIndex({ tickers }: TickersIndexProps) {
                         </table>
                     </div>
                 </div>
+
+                {/* Pagination */}
+                <Pagination pagination={pagination} />
 
                 {/* Help Section */}
                 <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">

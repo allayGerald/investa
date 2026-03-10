@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\TransactionType;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Ticker;
@@ -35,7 +36,7 @@ class TransactionFactory extends Factory
         return [
             'user_id' => User::factory(),
             'ticker_id' => Ticker::factory(),
-            'transaction_type' => 'buy', // Default to buy, can be overridden
+            'transaction_type' => TransactionType::BUY, // Default to buy, can be overridden
             'transaction_date' => $this->faker->dateTimeBetween('-2 years', 'now')->format('Y-m-d'),
             'shares' => $shares,
             'price_per_share' => $pricePerShare,
@@ -53,7 +54,16 @@ class TransactionFactory extends Factory
     {
         return $this->state(function (array $attributes) {
             return [
-                'transaction_type' => 'sell',
+                'transaction_type' => TransactionType::SELL,
+            ];
+        });
+    }
+
+    public function buy(): static
+    {
+        return $this->state(function (array $attributes) {
+            return [
+                'transaction_type' => TransactionType::BUY,
             ];
         });
     }

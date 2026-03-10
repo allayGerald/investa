@@ -4,7 +4,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
 import { useState, useEffect } from 'react';
-import { Calculator, Info, ChevronDown, ChevronUp } from 'lucide-react';
+import { Calculator, Info, Wallet } from 'lucide-react';
 
 interface Ticker {
     id: number;
@@ -25,6 +25,9 @@ interface TransactionFormData extends Record<string, string> {
     price_per_share: string;
     total_amount: string;
     total_charges: string;
+    funded_amount: string;
+    control_number: string;
+    bank_reference: string;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -51,11 +54,15 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
         price_per_share: '',
         total_amount: '',
         total_charges: '',
+        funded_amount: '',
+        control_number: '',
+        bank_reference: '',
     });
 
     const [chargeBreakdown, setChargeBreakdown] = useState<ChargeBreakdown | null>(null);
     const [useCalculatedCharges, setUseCalculatedCharges] = useState(true);
     const [showChargeBreakdown, setShowChargeBreakdown] = useState(false);
+    const [hasFundingDifference, setHasFundingDifference] = useState(false);
 
     // Calculate charges when shares or price changes
     useEffect(() => {
@@ -83,24 +90,33 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
         }
     }, [data.shares, data.price_per_share, data.transaction_type, useCalculatedCharges]);
 
-    // Update total amount when charges change manually
+    // Back-calculate charges when user enters total_amount manually (useCalculatedCharges = false)
     useEffect(() => {
-        if (data.shares && data.price_per_share && data.total_charges && !useCalculatedCharges) {
+        if (data.shares && data.price_per_share && data.total_amount && !useCalculatedCharges) {
             const shares = parseFloat(data.shares);
             const pricePerShare = parseFloat(data.price_per_share);
-            const charges = parseFloat(data.total_charges);
+            const totalAmount = parseFloat(data.total_amount);
             
-            if (!isNaN(shares) && !isNaN(pricePerShare) && !isNaN(charges)) {
+            if (!isNaN(shares) && !isNaN(pricePerShare) && !isNaN(totalAmount)) {
                 const grossAmount = shares * pricePerShare;
                 const transactionType = data.transaction_type as 'buy' | 'sell';
-                const totalAmount = calculateTotalAmount(grossAmount, charges, transactionType);
-                setData(prev => ({
-                    ...prev,
-                    total_amount: totalAmount.toString(),
-                }));
+                
+                // Back-calculate charges from total_amount
+                // For buy: total_amount = gross + charges → charges = total_amount - gross
+                // For sell: total_amount = gross - charges → charges = gross - total_amount
+                const calculatedCharges = transactionType === 'buy' 
+                    ? totalAmount - grossAmount 
+                    : grossAmount - totalAmount;
+                
+                if (calculatedCharges >= 0) {
+                    setData(prev => ({
+                        ...prev,
+                        total_charges: calculatedCharges.toFixed(2),
+                    }));
+                }
             }
         }
-    }, [data.total_charges, useCalculatedCharges]);
+    }, [data.total_amount, data.shares, data.price_per_share, data.transaction_type, useCalculatedCharges]);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -110,6 +126,11 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
     const selectedTicker = tickers.find(t => t.id.toString() === data.ticker_id);
     const grossAmount = data.shares && data.price_per_share 
         ? parseFloat(data.shares) * parseFloat(data.price_per_share) 
+        : 0;
+    
+    // Calculate broker balance (difference between funded amount and transaction cost)
+    const brokerBalance = data.funded_amount && data.total_amount
+        ? parseFloat(data.funded_amount) - parseFloat(data.total_amount)
         : 0;
 
     return (
@@ -244,9 +265,9 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                 <div className="space-y-4">
                                     <div className="flex items-center justify-between">
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                                            Total Charges (TZS)
+                                            {useCalculatedCharges ? 'Total Charges (TZS)' : 'Total Charges (TZS) - Calculated'}
                                         </label>
-                                        {chargeBreakdown && (
+                                        {chargeBreakdown && useCalculatedCharges && (
                                             <button
                                                 type="button"
                                                 onClick={() => setShowChargeBreakdown(!showChargeBreakdown)}
@@ -277,32 +298,37 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                         min="0"
                                         value={data.total_charges}
                                         onChange={e => setData('total_charges', e.target.value)}
-                                        disabled={useCalculatedCharges}
-                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white disabled:bg-gray-100 dark:disabled:bg-gray-600 disabled:cursor-not-allowed"
+                                        disabled={useCalculatedCharges || !useCalculatedCharges}
+                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white bg-gray-100 dark:bg-gray-600 cursor-not-allowed"
                                         placeholder="e.g., 234435.20"
                                         required
                                     />
                                     {errors.total_charges && (
                                         <p className="text-red-600 text-sm mt-1">{errors.total_charges}</p>
                                     )}
+                                    {!useCalculatedCharges && (
+                                        <p className="text-xs text-blue-600 dark:text-blue-400">
+                                            Charges will be calculated from Transaction Cost below
+                                        </p>
+                                    )}
                                     
                                     {/* Charge Breakdown Info */}
-                                    {chargeBreakdown && showChargeBreakdown && (
+                                    {chargeBreakdown && showChargeBreakdown && useCalculatedCharges && (
                                         <div className="mt-2 text-sm text-blue-600 dark:text-blue-400 lg:hidden">
                                             💡 Detailed breakdown shown below
                                         </div>
                                     )}
-                                    {chargeBreakdown && showChargeBreakdown && (
+                                    {chargeBreakdown && showChargeBreakdown && useCalculatedCharges && (
                                         <div className="mt-2 text-sm text-blue-600 dark:text-blue-400 hidden lg:block">
                                             💡 Detailed breakdown shown in sidebar →
                                         </div>
                                     )}
                                 </div>
 
-                                {/* Total Amount Paid */}
+                                {/* Transaction Cost (Total Amount) */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        {data.transaction_type === 'buy' ? 'Total Amount Paid (TZS)' : 'Total Amount Received (TZS)'}
+                                        {data.transaction_type === 'buy' ? 'Transaction Cost (TZS)' : 'Amount Received (TZS)'}
                                     </label>
                                     <input
                                         type="number"
@@ -310,7 +336,8 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                         min="0"
                                         value={data.total_amount}
                                         onChange={e => setData('total_amount', e.target.value)}
-                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                        disabled={useCalculatedCharges}
+                                        className={`w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white ${useCalculatedCharges ? 'bg-gray-100 dark:bg-gray-600 cursor-not-allowed' : ''}`}
                                         placeholder="e.g., 9994435.20"
                                         required
                                     />
@@ -318,12 +345,115 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                         <p className="text-red-600 text-sm mt-1">{errors.total_amount}</p>
                                     )}
                                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                        {data.transaction_type === 'buy' 
-                                            ? 'For buy transactions: Gross Amount + Total Charges' 
-                                            : 'For sell transactions: Gross Amount - Total Charges'
+                                        {useCalculatedCharges 
+                                            ? (data.transaction_type === 'buy' 
+                                                ? 'Auto-calculated: Gross Amount + Charges' 
+                                                : 'Auto-calculated: Gross Amount - Charges')
+                                            : 'Enter the actual transaction cost from your statement'
                                         }
                                     </p>
                                 </div>
+
+                                {/* Funding Difference Section - Only for Buy transactions */}
+                                {data.transaction_type === 'buy' && (
+                                    <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
+                                        <div className="flex items-center gap-3 mb-4">
+                                            <input
+                                                type="checkbox"
+                                                id="hasFundingDifference"
+                                                checked={hasFundingDifference}
+                                                onChange={e => {
+                                                    setHasFundingDifference(e.target.checked);
+                                                    if (!e.target.checked) {
+                                                        setData(prev => ({
+                                                            ...prev,
+                                                            funded_amount: '',
+                                                            control_number: '',
+                                                            bank_reference: '',
+                                                        }));
+                                                    }
+                                                }}
+                                                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                                            />
+                                            <label htmlFor="hasFundingDifference" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                                Amount funded differs from transaction cost
+                                            </label>
+                                        </div>
+
+                                        {hasFundingDifference && (
+                                            <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 space-y-4">
+                                                <div className="flex items-center gap-2 text-blue-700 dark:text-blue-300 mb-2">
+                                                    <Wallet className="h-4 w-4" />
+                                                    <span className="text-sm font-medium">Payment Details</span>
+                                                </div>
+
+                                                <div>
+                                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                                        Amount Funded (TZS)
+                                                    </label>
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        min="0"
+                                                        value={data.funded_amount}
+                                                        onChange={e => setData('funded_amount', e.target.value)}
+                                                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                                        placeholder="Amount paid to broker"
+                                                    />
+                                                    {errors.funded_amount && (
+                                                        <p className="text-red-600 text-sm mt-1">{errors.funded_amount}</p>
+                                                    )}
+                                                </div>
+
+                                                <div className="grid gap-4 md:grid-cols-2">
+                                                    <div>
+                                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                                            Control Number
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={data.control_number}
+                                                            onChange={e => setData('control_number', e.target.value)}
+                                                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                                            placeholder="e.g., 998550111111"
+                                                        />
+                                                        {errors.control_number && (
+                                                            <p className="text-red-600 text-sm mt-1">{errors.control_number}</p>
+                                                        )}
+                                                    </div>
+
+                                                    <div>
+                                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                                            Bank Reference
+                                                        </label>
+                                                        <input
+                                                            type="text"
+                                                            value={data.bank_reference}
+                                                            onChange={e => setData('bank_reference', e.target.value)}
+                                                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                                            placeholder="e.g., TIB-98765"
+                                                        />
+                                                        {errors.bank_reference && (
+                                                            <p className="text-red-600 text-sm mt-1">{errors.bank_reference}</p>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Broker Balance Display */}
+                                                {brokerBalance !== 0 && (
+                                                    <div className={`p-3 rounded-lg ${brokerBalance > 0 ? 'bg-green-100 dark:bg-green-900/30' : 'bg-red-100 dark:bg-red-900/30'}`}>
+                                                        <p className={`text-sm font-medium ${brokerBalance > 0 ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
+                                                            {brokerBalance > 0 
+                                                                ? `💰 Balance at Broker: ${formatCurrency(brokerBalance)}`
+                                                                : `⚠️ Underfunded by: ${formatCurrency(Math.abs(brokerBalance))}`
+                                                            }
+                                                        </p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
 
                                 {/* Submit Button */}
                                 <div className="flex gap-4">

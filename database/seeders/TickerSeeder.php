@@ -17,7 +17,7 @@ class TickerSeeder extends Seeder
         $dseTickers = [
             ['symbol' => 'CRDB', 'company_name' => 'CRDB Bank Plc', 'sector' => 'Banking'],
             ['symbol' => 'NMB', 'company_name' => 'NMB Bank Plc', 'sector' => 'Banking'],
-            ['symbol' => 'DCB', 'company_name' => 'Diamond Trust Bank Tanzania Ltd', 'sector' => 'Banking'],
+            ['symbol' => 'DCB', 'company_name' => 'Dar es Salaam Community Bank', 'sector' => 'Banking'],
             ['symbol' => 'NICO', 'company_name' => 'NICOL Investment Ltd', 'sector' => 'Investment'],
             ['symbol' => 'DSE', 'company_name' => 'Dar es Salaam Stock Exchange Plc', 'sector' => 'Financial Services'],
             ['symbol' => 'KA', 'company_name' => 'Kenya Airways Plc', 'sector' => 'Aviation'],
@@ -27,14 +27,17 @@ class TickerSeeder extends Seeder
             ['symbol' => 'TBL', 'company_name' => 'Tanzania Breweries Ltd', 'sector' => 'Beverages'],
             ['symbol' => 'TPCC', 'company_name' => 'Tanzania Portland Cement Company Ltd', 'sector' => 'Construction'],
             ['symbol' => 'MUCOBA', 'company_name' => 'Mufindi Community Bank Ltd', 'sector' => 'Banking'],
-            ['symbol' => 'JATU', 'company_name' => 'Jatu Coffee Processors Ltd', 'sector' => 'Agriculture'],
+            ['symbol' => 'JATU', 'company_name' => 'Jatu PLC', 'sector' => 'Agriculture'],
             ['symbol' => 'AFRIPRISE', 'company_name' => 'Afriprise Investment Ltd', 'sector' => 'Investment'],
             ['symbol' => 'VODA', 'company_name' => 'Vodacom Tanzania Plc', 'sector' => 'Telecommunications'],
+            ['symbol' => 'MBP', 'company_name' => 'Maendeleo Bank Plc', 'sector' => 'Aviation Services'],
         ];
 
-        foreach ($dseTickers as $tickerData) {
+        Ticker::query()->insert($dseTickers);
+
+      /*  foreach ($dseTickers as $tickerData) {
             $ticker = Ticker::create($tickerData);
-            
+
             // Add current stock prices from Excel data (as of latest transactions)
             $currentPrices = [
                 'CRDB' => 1330.00,  // Current share price from Excel
@@ -53,19 +56,19 @@ class TickerSeeder extends Seeder
                 'AFRIPRISE' => 400.00, // Estimated current price
                 'VODA' => 580.00,   // Estimated current price
             ];
-            
+
             // Map NICOL to NICO for consistency with Excel data
             if ($ticker->symbol === 'NICOL') {
                 $priceKey = 'NICO';
             } else {
                 $priceKey = $ticker->symbol;
             }
-            
+
             if (isset($currentPrices[$priceKey])) {
                 $ticker->update([
                     'current_price' => $currentPrices[$priceKey]
                 ]);
             }
-        }
+        }*/
     }
 }

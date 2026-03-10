@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\TransactionType;
 use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -11,38 +13,87 @@ class PortfolioService
 {
     public function getPortfolioSummary(User $user): array
     {
-        $transactions = $this->getUserTransactionsWithCalculations($user);
+        // Single query to get basic portfolio metrics
+        $summary = DB::table('transactions')
+            ->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
+            ->where('transactions.user_id', $user->id)
+            ->selectRaw('
+                SUM(CASE WHEN transaction_type = "buy" THEN total_amount ELSE -total_amount END) as total_investment,
+                SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE -shares END) as total_shares,
+                COUNT(*) as transaction_count
+            ')
+            ->first();
 
-        if ($transactions->isEmpty()) {
-            return $this->getEmptyPortfolioSummary();
+        // Count unique tickers with positive holdings (current portfolio)
+        $uniqueTickers = DB::table('transactions')
+            ->where('transactions.user_id', $user->id)
+            ->selectRaw('
+                ticker_id,
+                SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE -shares END) as net_shares
+            ')
+            ->groupBy('ticker_id')
+            ->havingRaw('SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE -shares END) > 0')
+            ->count();
+
+        // If no transactions, return empty summary
+        if (!$summary || $summary->transaction_count == 0) {
+            return [
+                'total_investment' => 0,
+                'current_value' => 0,
+                'total_profit_loss' => 0,
+                'total_profit_loss_percentage' => 0,
+                'transaction_count' => 0,
+                'unique_tickers' => 0,
+            ];
         }
-      // Calculate net investment (buy amounts - sell proceeds)
-        $buyInvestment = $transactions->where('transaction_type', 'buy')->sum('total_amount');
-        $sellProceeds = $transactions->where('transaction_type', 'sell')->sum('total_amount');
-        $totalInvestment = $buyInvestment - $sellProceeds;
 
-        // Calculate current value of holdings (only for current positions)
-        $holdings = $this->getHoldingsByTicker($user);
-        $currentValue = $holdings->sum('current_value');
+        // Calculate current value from holdings (only positive positions)
+        $currentValue = DB::table('transactions')
+            ->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
+            ->where('transactions.user_id', $user->id)
+            ->selectRaw('
+                SUM(
+                    (CASE WHEN transaction_type = "buy" THEN shares ELSE -shares END) * tickers.current_price
+                ) as current_value
+            ')
+            ->groupBy('tickers.id')
+            ->havingRaw('SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE -shares END) > 0')
+            ->get()
+            ->sum('current_value');
 
-        $totalProfitLoss = $currentValue - $totalInvestment;
+        $totalProfitLoss = $currentValue - $summary->total_investment;
+        $totalProfitLossPercentage = $summary->total_investment > 0
+            ? round(($totalProfitLoss / $summary->total_investment) * 100, 2)
+            : 0;
 
         return [
-            'total_investment' => $totalInvestment,
-            'current_value' => $currentValue,
-            'total_profit_loss' => $totalProfitLoss,
-            'total_profit_loss_percentage' => $totalInvestment > 0 ? round(($totalProfitLoss / $totalInvestment) * 100, 2) : 0,
-            'transaction_count' => $transactions->count(),
-            'unique_tickers' => $holdings->count(),
+            'total_investment' => (float) $summary->total_investment,
+            'current_value' => (float) $currentValue,
+            'total_profit_loss' => (float) $totalProfitLoss,
+            'total_profit_loss_percentage' => $totalProfitLossPercentage,
+            'transaction_count' => (int) $summary->transaction_count,
+            'unique_tickers' => (int) $uniqueTickers,
         ];
     }
 
     public function getTopPerformers(User $user, int $limit = 5): Collection
     {
         return Transaction::forUser($user)
-            ->with('ticker')
-            ->topPerformers($limit)
-            ->get();
+            ->withCalculatedFields()
+            ->buyTransactions()
+            ->orderByDesc('profit_loss_percentage')
+            ->limit($limit)
+            ->get()
+            ->map(function ($transaction) {
+                // Add ticker relationship data for frontend compatibility
+                $transaction->ticker = (object) [
+                    'id' => $transaction->ticker_id,
+                    'symbol' => $transaction->ticker_symbol,
+                    'company_name' => $transaction->ticker_company_name,
+                    'current_price' => $transaction->ticker_current_price,
+                ];
+                return $transaction;
+            });
     }
 
     public function getRecentTransactions(User $user, int $limit = 5): Collection
@@ -75,12 +126,13 @@ class PortfolioService
                 $totalShares = (float) $holding->total_shares;
                 $totalInvestment = (float) $holding->total_investment;
                 $currentPrice = (float) ($holding->current_price ?? 0);
-                
+
                 $currentValue = $totalShares * $currentPrice;
                 $profitLoss = $currentValue - $totalInvestment;
                 $avgPrice = $totalShares > 0 ? $totalInvestment / $totalShares : 0;
 
                 return [
+                    'ticker_id' => (int) $holding->ticker_id,
                     'ticker_symbol' => $holding->ticker_symbol,
                     'company_name' => $holding->company_name,
                     'sector' => $holding->sector,
@@ -108,24 +160,678 @@ class PortfolioService
         })->sortByDesc('current_value')->values();
     }
 
-    public function getUserTransactionsWithCalculations(User $user): Collection
+    public function getUserTransactionsWithCalculations(User $user): EloquentCollection
     {
         return Transaction::forUser($user)
             ->with('ticker')
             ->get();
     }
 
-
-
-    private function getEmptyPortfolioSummary(): array
+    /**
+     * Get comprehensive stock details for a specific ticker
+     */
+    public function getStockDetails(User $user, int $tickerId): array
     {
+        $stockSummary = DB::table('transactions')
+            ->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
+            ->where('transactions.user_id', $user->id)
+            ->where('transactions.ticker_id', $tickerId)
+            ->selectRaw('
+                tickers.symbol,
+                tickers.company_name,
+                tickers.sector,
+                tickers.current_price,
+                SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE -shares END) as total_shares,
+                SUM(CASE WHEN transaction_type = "buy" THEN total_amount ELSE -total_amount END) as net_investment,
+                SUM(total_charges) as total_charges_paid,
+                SUM(CASE WHEN transaction_type = "sell" THEN total_amount ELSE 0 END) as total_sell_proceeds,
+                SUM(CASE WHEN transaction_type = "sell" THEN shares ELSE 0 END) as total_shares_sold,
+                SUM(CASE WHEN transaction_type = "buy" THEN shares * price_per_share ELSE 0 END) as total_buy_cost,
+                SUM(CASE WHEN transaction_type = "buy" THEN total_amount ELSE 0 END) as total_buy_cost_with_charges,
+                SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE 0 END) as total_shares_bought,
+                COUNT(*) as total_transactions,
+                COUNT(CASE WHEN transaction_type = "buy" THEN 1 END) as buy_transactions,
+                COUNT(CASE WHEN transaction_type = "sell" THEN 1 END) as sell_transactions,
+                MIN(transaction_date) as first_transaction_date,
+                MAX(transaction_date) as last_transaction_date
+            ')
+            ->first();
+
+        if (!$stockSummary || $stockSummary->total_shares <= 0) {
+            return [];
+        }
+
+        $averageCostPerShare = $stockSummary->total_shares_bought > 0 
+            ? $stockSummary->total_buy_cost / $stockSummary->total_shares_bought 
+            : 0;
+
+        $averageCostPerShareWithCharges = $stockSummary->total_shares_bought > 0 
+            ? $stockSummary->total_buy_cost_with_charges / $stockSummary->total_shares_bought 
+            : 0;
+
+        $netCashOutflow = (float) $stockSummary->net_investment;
+
+        $currentMarketValue = $stockSummary->total_shares * $stockSummary->current_price;
+        $costBasisRemaining = $stockSummary->total_shares * $averageCostPerShareWithCharges;
+        $unrealizedPL = $currentMarketValue - $costBasisRemaining;
+        $unrealizedPLPercentage = $costBasisRemaining > 0 
+            ? ($unrealizedPL / $costBasisRemaining) * 100 
+            : 0;
+
+        $weightedDaysTotal = 0;
+        $totalWeight = 0;
+        
+        $transactions = Transaction::forUser($user)
+            ->forTicker($tickerId)
+            ->where('transaction_type', 'buy')
+            ->orderBy('transaction_date')
+            ->get(['transaction_date', 'total_amount']);
+            
+        foreach ($transactions as $transaction) {
+            $transactionDate = \Carbon\Carbon::parse($transaction->transaction_date);
+            $daysHeld = abs($transactionDate->diffInDays(now()));
+            $weight = $transaction->total_amount;
+            
+            $weightedDaysTotal += $daysHeld * $weight;
+            $totalWeight += $weight;
+        }
+        
+        $averageDaysHeld = $totalWeight > 0 ? round($weightedDaysTotal / $totalWeight) : 0;
+
         return [
-            'total_investment' => 0,
-            'current_value' => 0,
-            'total_profit_loss' => 0,
-            'total_profit_loss_percentage' => 0,
-            'transaction_count' => 0,
-            'unique_tickers' => 0,
+            'ticker_id' => $tickerId,
+            'symbol' => $stockSummary->symbol,
+            'company_name' => $stockSummary->company_name,
+            'sector' => $stockSummary->sector,
+            'current_price' => (float) $stockSummary->current_price,
+            
+            'total_shares' => (int) $stockSummary->total_shares,
+            'average_cost_per_share' => (float) round($averageCostPerShare, 4),
+            'average_cost_per_share_with_charges' => (float) round($averageCostPerShareWithCharges, 4),
+            'total_buy_cost' => (float) round((float) $stockSummary->total_buy_cost, 2),
+            'total_buy_cost_with_charges' => (float) round((float) $stockSummary->total_buy_cost_with_charges, 2),
+            'current_market_value' => (float) round($currentMarketValue, 2),
+            'cost_basis_remaining' => (float) round($costBasisRemaining, 2),
+            'net_cash_outflow' => (float) round($netCashOutflow, 2),
+            
+            'unrealized_profit_loss' => (float) round($unrealizedPL, 2),
+            'unrealized_profit_loss_percentage' => (float) round($unrealizedPLPercentage, 2),
+            'price_vs_average_cost' => (float) round($stockSummary->current_price - $averageCostPerShare, 4),
+            'price_vs_average_cost_with_charges' => (float) round($stockSummary->current_price - $averageCostPerShareWithCharges, 4),
+            
+            'total_charges_paid' => (float) round((float) $stockSummary->total_charges_paid, 2),
+            'total_transactions' => (int) $stockSummary->total_transactions,
+            'buy_transactions' => (int) $stockSummary->buy_transactions,
+            'sell_transactions' => (int) $stockSummary->sell_transactions,
+            
+            'total_shares_sold' => (int) $stockSummary->total_shares_sold,
+            'total_sell_proceeds' => (float) round((float) $stockSummary->total_sell_proceeds, 2),
+            
+            'average_days_held' => $averageDaysHeld,
+            'first_transaction_date' => $stockSummary->first_transaction_date,
+            'last_transaction_date' => $stockSummary->last_transaction_date,
         ];
+    }
+
+    /**
+     * Get transaction history for a specific stock
+     * Returns paginated results for performance
+     */
+    public function getStockTransactionHistory(User $user, int $tickerId, int $perPage = 20): EloquentCollection
+    {
+        return Transaction::forUser($user)
+            ->forTicker($tickerId)
+            ->with('ticker:id,symbol,company_name')
+            ->orderByDesc('transaction_date')
+            ->orderByDesc('created_at')
+            ->limit($perPage)
+            ->get();
+    }
+
+    /**
+     * Get paginated transaction history for a specific stock
+     */
+    public function getPaginatedStockTransactionHistory(User $user, int $tickerId, array $filters = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        $perPage = $filters['per_page'] ?? 15;
+        
+        return Transaction::forUser($user)
+            ->forTicker($tickerId)
+            ->with('ticker:id,symbol,company_name,current_price')
+            ->orderByDesc('transaction_date')
+            ->orderByDesc('created_at')
+            ->paginate($perPage);
+    }
+
+    /**
+     * Get paginated portfolio breakdown for pie chart
+     */
+    public function getPaginatedPortfolioBreakdown(User $user, array $filters = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        $perPage = $filters['per_page'] ?? 10;
+        $search = $filters['search'] ?? null;
+
+        $query = Transaction::forUser($user)
+            ->with('ticker')
+            ->withCalculatedFields()
+            ->buyTransactions()
+            ->orderByDesc('current_amount');
+
+        // Apply search filter
+        if ($search) {
+            $query->whereHas('ticker', function ($q) use ($search) {
+                $q->where('symbol', 'like', '%' . $search . '%')
+                  ->orWhere('company_name', 'like', '%' . $search . '%');
+            });
+        }
+
+        return $query->paginate($perPage);
+    }
+
+    /**
+     * Get realized profit/loss summary for all sell transactions
+     */
+    public function getRealizedProfitLossSummary(User $user): array
+    {
+        // Get all transactions grouped by ticker
+        $tickerTransactions = Transaction::forUser($user)
+            ->with('ticker:id,symbol,company_name,sector')
+            ->orderBy('transaction_date')
+            ->orderBy('created_at')
+            ->get()
+            ->groupBy('ticker_id');
+            
+        $summary = [
+            'total_realized_profit_loss' => 0,
+            'total_sell_proceeds' => 0,
+            'total_cost_basis' => 0,
+            'total_realized_profit_loss_percentage' => 0,
+            'total_sell_transactions' => 0,
+            'total_charges' => 0,
+            'total_buy_charges' => 0,
+            'total_sell_charges' => 0,
+            'by_ticker' => []
+        ];
+        
+        foreach ($tickerTransactions as $tickerId => $transactions) {
+            $tickerSummary = $this->calculateRealizedProfitLossForTicker($transactions);
+            
+            if ($tickerSummary['sell_transactions'] > 0) {
+                $summary['by_ticker'][] = $tickerSummary;
+                $summary['total_realized_profit_loss'] += $tickerSummary['realized_profit_loss'];
+                $summary['total_sell_proceeds'] += $tickerSummary['sell_proceeds'];
+                $summary['total_cost_basis'] += $tickerSummary['cost_basis'];
+                $summary['total_sell_transactions'] += $tickerSummary['sell_transactions'];
+                $summary['total_charges'] += $tickerSummary['total_charges'];
+                $summary['total_buy_charges'] += $tickerSummary['buy_charges'] ?? 0;
+                $summary['total_sell_charges'] += $tickerSummary['sell_charges'] ?? 0;
+            }
+        }
+        
+        // Calculate overall percentage
+        $summary['total_realized_profit_loss_percentage'] = $summary['total_cost_basis'] > 0
+            ? round(($summary['total_realized_profit_loss'] / $summary['total_cost_basis']) * 100, 2)
+            : 0;
+            
+        return $summary;
+    }
+    
+    /**
+     * Get paginated realized profit/loss data
+     */
+    public function getPaginatedRealizedProfitLoss(User $user, array $filters = []): array
+    {
+        $perPage = $filters['per_page'] ?? 10;
+        $page = $filters['page'] ?? 1;
+        $search = $filters['search'] ?? null;
+        $sortBy = $filters['sort_by'] ?? 'transaction_date';
+        $sortDirection = $filters['sort_direction'] ?? 'desc';
+        
+        // Get all sell transactions
+        $query = Transaction::forUser($user)
+            ->with('ticker:id,symbol,company_name,sector')
+            ->where('transaction_type', TransactionType::SELL);
+            
+        // Apply search filter if provided
+        if ($search) {
+            $query->whereHas('ticker', function ($q) use ($search) {
+                $q->where('symbol', 'like', '%' . $search . '%')
+                  ->orWhere('company_name', 'like', '%' . $search . '%');
+            });
+        }
+        
+        // Apply sorting
+        if ($sortBy === 'realized_profit_loss' || $sortBy === 'realized_profit_loss_percentage') {
+            // These are calculated fields, so we need to sort after fetching
+            $sellTransactions = $query->get();
+            
+            // Calculate realized P/L for each transaction using FIFO
+            $sellTransactions = $this->calculateRealizedProfitLossForTransactions($sellTransactions);
+            
+            // Sort by the requested field
+            if ($sortDirection === 'desc') {
+                $sellTransactions = $sellTransactions->sortByDesc($sortBy);
+            } else {
+                $sellTransactions = $sellTransactions->sortBy($sortBy);
+            }
+            
+            // Manual pagination
+            $total = $sellTransactions->count();
+            $sellTransactions = $sellTransactions->forPage($page, $perPage);
+            
+            return [
+                'data' => $sellTransactions->values()->all(),
+                'meta' => [
+                    'current_page' => $page,
+                    'per_page' => $perPage,
+                    'total' => $total,
+                    'last_page' => ceil($total / $perPage)
+                ]
+            ];
+        } else {
+            // For other fields, we can use database sorting
+            $sellTransactions = $query
+                ->orderBy($sortBy, $sortDirection)
+                ->paginate($perPage);
+                
+            // Calculate realized P/L for each transaction
+            $sellTransactionsWithPL = $this->calculateRealizedProfitLossForTransactions($sellTransactions->items());
+            
+            return [
+                'data' => $sellTransactionsWithPL->values()->all(),
+                'meta' => [
+                    'current_page' => $sellTransactions->currentPage(),
+                    'per_page' => $sellTransactions->perPage(),
+                    'total' => $sellTransactions->total(),
+                    'last_page' => $sellTransactions->lastPage()
+                ]
+            ];
+        }
+    }
+    
+    /**
+     * Calculate realized profit/loss for transactions of a single ticker
+     */
+    private function calculateRealizedProfitLossForTicker($transactions): array
+    {
+        $buyTransactions = $transactions->where('transaction_type', TransactionType::BUY)
+            ->sortBy('transaction_date')
+            ->values();
+            
+        $sellTransactions = $transactions->where('transaction_type', TransactionType::SELL)
+            ->sortBy('transaction_date')
+            ->values();
+            
+        if ($sellTransactions->isEmpty()) {
+            return [
+                'ticker_id' => $transactions->first()->ticker_id,
+                'symbol' => $transactions->first()->ticker->symbol,
+                'company_name' => $transactions->first()->ticker->company_name,
+                'sector' => $transactions->first()->ticker->sector,
+                'realized_profit_loss' => 0,
+                'realized_profit_loss_percentage' => 0,
+                'sell_proceeds' => 0,
+                'cost_basis' => 0,
+                'sell_transactions' => 0,
+                'shares_sold' => 0,
+                'total_charges' => 0
+            ];
+        }
+        
+        $buyQueue = [];
+        $totalRealizedPL = 0;
+        $totalCostBasis = 0;
+        $totalSellProceeds = 0;
+        $totalSharesSold = 0;
+        $totalCharges = 0;
+        $totalBuyCharges = 0;
+        $totalSellCharges = 0;
+        
+        foreach ($buyTransactions as $buy) {
+            $buyQueue[] = [
+                'transaction_id' => $buy->id,
+                'date' => $buy->transaction_date,
+                'shares' => $buy->shares,
+                'price_per_share' => $buy->price_per_share,
+                'total_amount' => $buy->total_amount,
+                'total_charges' => $buy->total_charges,
+                'remaining_shares' => $buy->shares
+            ];
+        }
+        
+        foreach ($sellTransactions as $sell) {
+            $sharesToSell = $sell->shares;
+            $sellProceeds = $sell->total_amount;
+            $sellCharges = $sell->total_charges;
+            $costBasisForThisSell = 0;
+            $buyChargesForThisSell = 0;
+            
+            while ($sharesToSell > 0 && !empty($buyQueue)) {
+                $oldestBuy = &$buyQueue[0];
+                
+                $sharesFromThisBuy = min($sharesToSell, $oldestBuy['remaining_shares']);
+                
+                $shareProportion = $sharesFromThisBuy / $oldestBuy['shares'];
+                $costBasisPerShare = $oldestBuy['total_amount'] / $oldestBuy['shares'];
+                $costBasisForTheseShares = $sharesFromThisBuy * $costBasisPerShare;
+                
+                $chargesForTheseShares = $oldestBuy['total_charges'] * $shareProportion;
+                $buyChargesForThisSell += $chargesForTheseShares;
+                
+                $costBasisForThisSell += $costBasisForTheseShares;
+                
+                $oldestBuy['remaining_shares'] -= $sharesFromThisBuy;
+                
+                if ($oldestBuy['remaining_shares'] <= 0) {
+                    array_shift($buyQueue);
+                }
+                
+                $sharesToSell -= $sharesFromThisBuy;
+            }
+            
+            $realizedPL = $sellProceeds - $costBasisForThisSell;
+            
+            $totalRealizedPL += $realizedPL;
+            $totalCostBasis += $costBasisForThisSell;
+            $totalSellProceeds += $sellProceeds;
+            $totalSharesSold += $sell->shares;
+            $totalCharges += $buyChargesForThisSell + $sellCharges;
+            $totalBuyCharges += $buyChargesForThisSell;
+            $totalSellCharges += $sellCharges;
+        }
+        
+        $realizedPLPercentage = $totalCostBasis > 0
+            ? round(($totalRealizedPL / $totalCostBasis) * 100, 2)
+            : 0;
+            
+        return [
+            'ticker_id' => $transactions->first()->ticker_id,
+            'symbol' => $transactions->first()->ticker->symbol,
+            'company_name' => $transactions->first()->ticker->company_name,
+            'sector' => $transactions->first()->ticker->sector,
+            'realized_profit_loss' => round($totalRealizedPL, 2),
+            'realized_profit_loss_percentage' => $realizedPLPercentage,
+            'sell_proceeds' => round($totalSellProceeds, 2),
+            'cost_basis' => round($totalCostBasis, 2),
+            'sell_transactions' => $sellTransactions->count(),
+            'shares_sold' => $totalSharesSold,
+            'total_charges' => round($totalCharges, 2),
+            'buy_charges' => round($totalBuyCharges, 2),
+            'sell_charges' => round($totalSellCharges, 2)
+        ];
+    }
+    
+    /**
+     * Calculate realized profit/loss for sell transactions
+     */
+    private function calculateRealizedProfitLossForTransactions($sellTransactions): Collection
+    {
+        $sellsByTicker = collect($sellTransactions)->groupBy('ticker_id');
+        $result = collect();
+        
+        foreach ($sellsByTicker as $tickerId => $tickerSells) {
+            $buyTransactions = Transaction::where('ticker_id', $tickerId)
+                ->where('transaction_type', TransactionType::BUY)
+                ->where('transaction_date', '<=', $tickerSells->max('transaction_date'))
+                ->orderBy('transaction_date')
+                ->get();
+                
+            $buyQueue = [];
+            foreach ($buyTransactions as $buy) {
+                $buyQueue[] = [
+                    'transaction_id' => $buy->id,
+                    'date' => $buy->transaction_date,
+                    'shares' => $buy->shares,
+                    'price_per_share' => $buy->price_per_share,
+                    'total_amount' => $buy->total_amount,
+                    'total_charges' => $buy->total_charges,
+                    'remaining_shares' => $buy->shares
+                ];
+            }
+            
+            foreach ($tickerSells as $sell) {
+                $sharesToSell = $sell->shares;
+                $sellProceeds = $sell->total_amount;
+                $sellCharges = $sell->total_charges;
+                $costBasisForThisSell = 0;
+                $buyChargesForThisSell = 0;
+                $buyTransactionsUsed = [];
+                
+                $tempBuyQueue = $buyQueue;
+                
+                while ($sharesToSell > 0 && !empty($tempBuyQueue)) {
+                    $oldestBuy = &$tempBuyQueue[0];
+                    
+                    $sharesFromThisBuy = min($sharesToSell, $oldestBuy['remaining_shares']);
+                    
+                    $shareProportion = $sharesFromThisBuy / $oldestBuy['shares'];
+                    $costBasisPerShare = $oldestBuy['total_amount'] / $oldestBuy['shares'];
+                    $costBasisForTheseShares = $sharesFromThisBuy * $costBasisPerShare;
+                    
+                    $chargesForTheseShares = $oldestBuy['total_charges'] * $shareProportion;
+                    $buyChargesForThisSell += $chargesForTheseShares;
+                    
+                    $costBasisForThisSell += $costBasisForTheseShares;
+                    
+                    $buyTransactionsUsed[] = [
+                        'transaction_id' => $oldestBuy['transaction_id'],
+                        'date' => $oldestBuy['date'],
+                        'shares_used' => $sharesFromThisBuy,
+                        'cost_basis' => $costBasisForTheseShares,
+                        'charges' => $chargesForTheseShares
+                    ];
+                    
+                    $oldestBuy['remaining_shares'] -= $sharesFromThisBuy;
+                    
+                    if ($oldestBuy['remaining_shares'] <= 0) {
+                        array_shift($tempBuyQueue);
+                    }
+                    
+                    $sharesToSell -= $sharesFromThisBuy;
+                }
+                
+                $realizedPL = $sellProceeds - $costBasisForThisSell;
+                $realizedPLPercentage = $costBasisForThisSell > 0
+                    ? round(($realizedPL / $costBasisForThisSell) * 100, 2)
+                    : 0;
+                
+                $sell->realized_profit_loss = round($realizedPL, 2);
+                $sell->realized_profit_loss_percentage = $realizedPLPercentage;
+                $sell->cost_basis = round($costBasisForThisSell, 2);
+                $sell->buy_transactions_used = $buyTransactionsUsed;
+                $sell->buy_charges = round($buyChargesForThisSell, 2);
+                $sell->sell_charges = round($sellCharges, 2);
+                $sell->total_charges = round($buyChargesForThisSell + $sellCharges, 2);
+                
+                $result->push($sell);
+            }
+        }
+        
+        return $result;
+    }
+
+    /**
+     * Calculate projected realized P/L for a hypothetical sell using FIFO
+     * 
+     * @param User $user
+     * @param int $tickerId
+     * @param int $sharesToSell
+     * @param float $sellPrice
+     * @return array
+     */
+    public function calculateProjectedFifoSell(User $user, int $tickerId, int $sharesToSell, float $sellPrice): array
+    {
+        // Get all buy transactions for this ticker, ordered by date (FIFO)
+        $buyTransactions = Transaction::forUser($user)
+            ->forTicker($tickerId)
+            ->where('transaction_type', TransactionType::BUY)
+            ->orderBy('transaction_date')
+            ->orderBy('created_at')
+            ->get();
+
+        // Get all existing sell transactions to determine remaining shares in each buy lot
+        $sellTransactions = Transaction::forUser($user)
+            ->forTicker($tickerId)
+            ->where('transaction_type', TransactionType::SELL)
+            ->orderBy('transaction_date')
+            ->orderBy('created_at')
+            ->get();
+
+        // Build buy queue with remaining shares after existing sells
+        $buyQueue = [];
+        foreach ($buyTransactions as $buy) {
+            $buyQueue[] = [
+                'transaction_id' => $buy->id,
+                'date' => $buy->transaction_date,
+                'shares' => $buy->shares,
+                'price_per_share' => $buy->price_per_share,
+                'total_amount' => $buy->total_amount,
+                'total_charges' => $buy->total_charges,
+                'remaining_shares' => $buy->shares
+            ];
+        }
+
+        // Process existing sells to update remaining shares
+        foreach ($sellTransactions as $sell) {
+            $sharesToProcess = $sell->shares;
+            
+            foreach ($buyQueue as &$buyLot) {
+                if ($sharesToProcess <= 0) break;
+                
+                $sharesFromThisLot = min($sharesToProcess, $buyLot['remaining_shares']);
+                $buyLot['remaining_shares'] -= $sharesFromThisLot;
+                $sharesToProcess -= $sharesFromThisLot;
+            }
+            unset($buyLot);
+        }
+
+        // Remove fully depleted lots
+        $buyQueue = array_filter($buyQueue, fn($lot) => $lot['remaining_shares'] > 0);
+        $buyQueue = array_values($buyQueue);
+
+        // Calculate available shares
+        $availableShares = array_sum(array_column($buyQueue, 'remaining_shares'));
+        
+        if ($availableShares <= 0) {
+            return [
+                'success' => false,
+                'error' => 'No shares available to sell',
+                'available_shares' => 0
+            ];
+        }
+
+        // Limit shares to sell to available shares
+        $actualSharesToSell = min($sharesToSell, $availableShares);
+
+        // Calculate gross proceeds and sell charges
+        $grossProceeds = $actualSharesToSell * $sellPrice;
+        
+        // Calculate sell charges using DSE rates
+        $sellCharges = $this->calculateDseCharges($grossProceeds);
+        $netProceeds = $grossProceeds - $sellCharges;
+
+        // Process hypothetical sell using FIFO
+        $remainingSharesToSell = $actualSharesToSell;
+        $costBasis = 0;
+        $buyChargesAllocated = 0;
+        $lotsUsed = [];
+
+        foreach ($buyQueue as $buyLot) {
+            if ($remainingSharesToSell <= 0) break;
+
+            $sharesFromThisLot = min($remainingSharesToSell, $buyLot['remaining_shares']);
+            
+            // Calculate proportional cost basis
+            $shareProportion = $sharesFromThisLot / $buyLot['shares'];
+            $costBasisPerShare = $buyLot['total_amount'] / $buyLot['shares'];
+            $costBasisForTheseShares = $sharesFromThisLot * $costBasisPerShare;
+            
+            // Calculate proportional buy charges
+            $chargesForTheseShares = $buyLot['total_charges'] * $shareProportion;
+            
+            $costBasis += $costBasisForTheseShares;
+            $buyChargesAllocated += $chargesForTheseShares;
+            
+            $lotsUsed[] = [
+                'transaction_id' => $buyLot['transaction_id'],
+                'date' => $buyLot['date'],
+                'shares_used' => $sharesFromThisLot,
+                'price_per_share' => $buyLot['price_per_share'],
+                'cost_basis' => round($costBasisForTheseShares, 2),
+                'charges_allocated' => round($chargesForTheseShares, 2)
+            ];
+            
+            $remainingSharesToSell -= $sharesFromThisLot;
+        }
+
+        // Calculate realized P/L
+        $totalCostBasis = $costBasis + $buyChargesAllocated;
+        $realizedProfitLoss = $netProceeds - $totalCostBasis;
+        $realizedProfitLossPercentage = $totalCostBasis > 0 
+            ? ($realizedProfitLoss / $totalCostBasis) * 100 
+            : 0;
+
+        // Calculate remaining position
+        $remainingShares = $availableShares - $actualSharesToSell;
+
+        return [
+            'success' => true,
+            'method' => 'FIFO',
+            'shares_to_sell' => $actualSharesToSell,
+            'sell_price' => round($sellPrice, 4),
+            'gross_proceeds' => round($grossProceeds, 2),
+            'sell_charges' => round($sellCharges, 2),
+            'net_proceeds' => round($netProceeds, 2),
+            'cost_basis' => round($costBasis, 2),
+            'buy_charges_allocated' => round($buyChargesAllocated, 2),
+            'total_cost_basis' => round($totalCostBasis, 2),
+            'realized_profit_loss' => round($realizedProfitLoss, 2),
+            'realized_profit_loss_percentage' => round($realizedProfitLossPercentage, 2),
+            'is_profit' => $realizedProfitLoss >= 0,
+            'remaining_shares' => $remainingShares,
+            'available_shares' => $availableShares,
+            'lots_used' => $lotsUsed
+        ];
+    }
+
+    /**
+     * Calculate DSE charges for a transaction amount
+     */
+    private function calculateDseCharges(float $grossAmount): float
+    {
+        if ($grossAmount <= 0) {
+            return 0;
+        }
+
+        // Calculate tiered brokerage
+        $remaining = $grossAmount;
+        
+        // First tier: 0 - 10,000,000 at 1.70%
+        $firstTierAmount = min($remaining, 10000000);
+        $brokerage = $firstTierAmount * 0.017;
+        $remaining -= $firstTierAmount;
+        
+        // Second tier: 10,000,001 - 50,000,000 at 1.50%
+        if ($remaining > 0) {
+            $secondTierAmount = min($remaining, 40000000);
+            $brokerage += $secondTierAmount * 0.015;
+            $remaining -= $secondTierAmount;
+        }
+        
+        // Third tier: Over 50,000,000 at 0.80%
+        if ($remaining > 0) {
+            $brokerage += $remaining * 0.008;
+        }
+
+        // VAT on brokerage (16%)
+        $vat = $brokerage * 0.16;
+
+        // Fixed percentage levies
+        $dseLevy = $grossAmount * 0.0017;      // 0.17%
+        $csdrLevy = $grossAmount * 0.0007;     // 0.07%
+        $fidelityLevy = $grossAmount * 0.0002; // 0.02%
+        $cmsaLevy = $grossAmount * 0.0014;     // 0.14%
+
+        return $brokerage + $vat + $dseLevy + $csdrLevy + $fidelityLevy + $cmsaLevy;
     }
 }

@@ -21,6 +21,10 @@ class StoreTransactionRequest extends FormRequest
             'price_per_share' => ['required', 'numeric', 'min:0.01'],
             'total_amount' => ['required', 'numeric', 'min:0.01'],
             'total_charges' => ['required', 'numeric', 'min:0'],
+            // Funding fields (optional, only for buy transactions with payment difference)
+            'funded_amount' => ['nullable', 'numeric', 'min:0'],
+            'control_number' => ['nullable', 'string', 'max:50'],
+            'bank_reference' => ['nullable', 'string', 'max:50'],
         ];
     }
 
@@ -41,6 +45,9 @@ class StoreTransactionRequest extends FormRequest
             'total_amount.min' => 'Total amount must be greater than 0.',
             'total_charges.required' => 'Total charges is required.',
             'total_charges.min' => 'Total charges cannot be negative.',
+            'funded_amount.min' => 'Funded amount cannot be negative.',
+            'control_number.max' => 'Control number cannot exceed 50 characters.',
+            'bank_reference.max' => 'Bank reference cannot exceed 50 characters.',
         ];
     }
 }

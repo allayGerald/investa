@@ -106,8 +106,8 @@ export function calculateDSECharges(grossAmount: number): ChargeBreakdown {
     const brokerageBreakdown = calculateBrokerageBreakdown(grossAmount);
     const brokerage = brokerageBreakdown.total;
 
-    // Calculate VAT on brokerage (18%)
-    const vat = brokerage * 0.18;
+    // Calculate VAT on brokerage (16%)
+    const vat = brokerage * 0.16;
 
     // Calculate fixed percentage levies
     const dseLevy = grossAmount * 0.0017; // 0.17%
@@ -144,7 +144,10 @@ export function formatCurrency(amount: number): string {
 /**
  * Format percentage for display
  */
-export function formatPercentage(percentage: number): string {
+export function formatPercentage(percentage: number | undefined): string {
+    if (percentage === undefined || percentage === null) {
+        return '0.00%';
+    }
     return `${percentage.toFixed(2)}%`;
 }
 
