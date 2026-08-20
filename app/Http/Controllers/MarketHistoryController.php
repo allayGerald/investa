@@ -19,6 +19,58 @@ class MarketHistoryController extends Controller
     ) {}
 
     /**
+     * Unified market page with ticker selector and tabs.
+     */
+    public function index(Request $request): InertiaResponse
+    {
+        $validated = $request->validate([
+            'ticker' => ['nullable', 'integer', 'exists:tickers,id'],
+            'tab' => ['nullable', 'in:history,analysis'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
+        $tab = $validated['tab'] ?? 'analysis';
+        $ticker = isset($validated['ticker'])
+            ? Ticker::findOrFail($validated['ticker'])
+            : Ticker::orderBy('symbol')->first();
+
+        if (! $ticker) {
+            return Inertia::render('Market/Index', [
+                'ticker' => null,
+                'tab' => $tab,
+                'history' => [],
+                'assessment' => ['available' => false, 'obs_count' => 0],
+                'range' => ['from' => now()->subMonths(6)->format('Y-m-d'), 'to' => now()->format('Y-m-d')],
+            ]);
+        }
+
+        [$from, $to] = $this->resolveRange($request);
+        $history = $tab === 'history'
+            ? $this->historicalPriceService->getHistory($ticker, $from, $to)->values()->all()
+            : [];
+        $assessment = $tab === 'analysis'
+            ? $this->analysisService->analyze($ticker)
+            : ['available' => false, 'obs_count' => 0];
+
+        return Inertia::render('Market/Index', [
+            'ticker' => [
+                'id' => $ticker->id,
+                'symbol' => $ticker->symbol,
+                'company_name' => $ticker->company_name,
+                'sector' => $ticker->sector,
+            ],
+            'tab' => $tab,
+            'history' => $history,
+            'assessment' => $assessment,
+            'range' => [
+                'from' => $from->format('Y-m-d'),
+                'to' => $to->format('Y-m-d'),
+            ],
+        ]);
+    }
+
+    /**
      * Historical price movements page for a ticker (not gated by ownership).
      */
     public function show(Request $request, Ticker $ticker): InertiaResponse

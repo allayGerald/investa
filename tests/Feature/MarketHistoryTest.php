@@ -64,7 +64,7 @@ class MarketHistoryTest extends TestCase
     public function test_history_page_renders(): void
     {
         $response = $this->actingAs($this->user)
-            ->get("/stocks/{$this->ticker->id}/history");
+            ->get("/market?ticker={$this->ticker->id}&tab=history");
 
         $response->assertStatus(200);
     }

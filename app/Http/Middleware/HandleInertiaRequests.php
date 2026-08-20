@@ -2,8 +2,10 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Ticker;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
 
@@ -51,6 +53,14 @@ class HandleInertiaRequests extends Middleware
                 'location' => $request->url(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'tickers' => fn () => $request->user()
+                ? Cache::remember('sidebar_tickers', 300, fn () => Ticker::query()
+                    ->select('id', 'symbol', 'company_name')
+                    ->orderBy('symbol')
+                    ->get()
+                    ->map(fn ($t) => ['id' => $t->id, 'symbol' => $t->symbol, 'company_name' => $t->company_name])
+                    ->all())
+                : [],
         ];
     }
 }

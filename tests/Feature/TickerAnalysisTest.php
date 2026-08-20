@@ -130,7 +130,7 @@ class TickerAnalysisTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get("/stocks/{$this->ticker->id}/analysis")
+            ->get("/market?ticker={$this->ticker->id}&tab=analysis")
             ->assertStatus(200);
     }
 }

@@ -22,12 +22,19 @@ export interface NavItem {
     isActive?: boolean;
 }
 
+export interface TickerOption {
+    id: number;
+    symbol: string;
+    company_name: string;
+}
+
 export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
     ziggy: Config & { location: string };
     sidebarOpen: boolean;
+    tickers: TickerOption[];
     [key: string]: unknown;
 }
 
