@@ -6,12 +6,14 @@ enum TransactionType: string
 {
     case BUY = 'buy';
     case SELL = 'sell';
+    case SPLIT = 'split';
 
     public function label(): string
     {
         return match ($this) {
             self::BUY => 'Buy',
             self::SELL => 'Sell',
+            self::SPLIT => 'Split',
         };
     }
 
@@ -20,6 +22,7 @@ enum TransactionType: string
         return match ($this) {
             self::BUY => 'green',
             self::SELL => 'red',
+            self::SPLIT => 'blue',
         };
     }
 
@@ -31,5 +34,10 @@ enum TransactionType: string
     public function isSell(): bool
     {
         return $this === self::SELL;
+    }
+
+    public function isSplit(): bool
+    {
+        return $this === self::SPLIT;
     }
 }

@@ -67,4 +67,18 @@ class TransactionFactory extends Factory
             ];
         });
     }
+
+    public function split(int $ratioFrom = 1, int $ratioTo = 2): static
+    {
+        return $this->state(function (array $attributes) use ($ratioFrom, $ratioTo) {
+            return [
+                'transaction_type' => TransactionType::SPLIT,
+                'price_per_share' => 0,
+                'total_amount' => 0,
+                'total_charges' => 0,
+                'split_ratio_from' => $ratioFrom,
+                'split_ratio_to' => $ratioTo,
+            ];
+        });
+    }
 }

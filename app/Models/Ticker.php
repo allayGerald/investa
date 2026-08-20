@@ -32,5 +32,15 @@ class Ticker extends Model
         return $this->hasMany(Dividend::class);
     }
 
+    public function dailyPrices(): HasMany
+    {
+        return $this->hasMany(TickerDailyPrice::class);
+    }
+
+    public function dailySignals(): HasMany
+    {
+        return $this->hasMany(TickerDailySignal::class);
+    }
+
 
 }

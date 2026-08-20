@@ -40,6 +40,11 @@ return [
         'fetch_interval_minutes' => env('DSE_FETCH_INTERVAL_MINUTES', 60),
         'market_open_time' => env('DSE_MARKET_OPEN_TIME', '09:30'),
         'market_close_time' => env('DSE_MARKET_CLOSE_TIME', '16:10'),
+
+        // Historical daily-report ingestion
+        'reports_listing_url' => env('DSE_REPORTS_LISTING_URL', 'https://dse.co.tz/'),
+        'report_timeout' => (int) env('DSE_REPORT_TIMEOUT', 60),
+        'user_agent' => env('DSE_USER_AGENT', 'InvestaPortfolioTracker/1.0 (+https://dse.co.tz)'),
     ],
 
 ];

@@ -101,6 +101,8 @@ class TransactionController extends Controller
                 'price_per_share' => (float) $transaction->price_per_share,
                 'total_amount' => (float) $transaction->total_amount,
                 'total_charges' => (float) $transaction->total_charges,
+                'split_ratio_from' => $transaction->split_ratio_from,
+                'split_ratio_to' => $transaction->split_ratio_to,
                 'funded_amount' => $transaction->funded_amount ? (float) $transaction->funded_amount : null,
                 'control_number' => $transaction->control_number,
                 'bank_reference' => $transaction->bank_reference,

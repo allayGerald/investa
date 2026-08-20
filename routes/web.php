@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DividendController;
+use App\Http\Controllers\MarketHistoryController;
 use App\Http\Controllers\RealizedProfitLossController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\TickerController;
@@ -28,6 +29,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Stock Details
     Route::get('stocks/{ticker}', [StockController::class, 'show'])->name('stocks.show');
     Route::get('stocks/{ticker}/transactions', [StockController::class, 'transactionsPage'])->name('stocks.transactions');
+
+    // Market Price History
+    Route::get('stocks/{ticker}/history', [MarketHistoryController::class, 'show'])->name('stocks.history');
+    Route::get('stocks/{ticker}/analysis', [MarketHistoryController::class, 'analysis'])->name('stocks.analysis');
+    Route::get('api/tickers/{ticker}/history', [MarketHistoryController::class, 'history'])->name('api.tickers.history');
     
     // Realized Profit/Loss
     Route::get('realized-profit-loss', [RealizedProfitLossController::class, 'index'])->name('realized-profit-loss.index');

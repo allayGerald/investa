@@ -25,6 +25,8 @@ interface TransactionFormData extends Record<string, string> {
     price_per_share: string;
     total_amount: string;
     total_charges: string;
+    split_ratio_from: string;
+    split_ratio_to: string;
     funded_amount: string;
     control_number: string;
     bank_reference: string;
@@ -54,18 +56,35 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
         price_per_share: '',
         total_amount: '',
         total_charges: '',
+        split_ratio_from: '',
+        split_ratio_to: '',
         funded_amount: '',
         control_number: '',
         bank_reference: '',
     });
+
+    const isSplit = data.transaction_type === 'split';
 
     const [chargeBreakdown, setChargeBreakdown] = useState<ChargeBreakdown | null>(null);
     const [useCalculatedCharges, setUseCalculatedCharges] = useState(true);
     const [showChargeBreakdown, setShowChargeBreakdown] = useState(false);
     const [hasFundingDifference, setHasFundingDifference] = useState(false);
 
+    useEffect(() => {
+        if (isSplit) {
+            setData(prev => ({
+                ...prev,
+                price_per_share: '0',
+                total_amount: '0',
+                total_charges: '0',
+            }));
+            setChargeBreakdown(null);
+        }
+    }, [isSplit]);
+
     // Calculate charges when shares or price changes
     useEffect(() => {
+        if (isSplit) return;
         if (data.shares && data.price_per_share) {
             const shares = parseFloat(data.shares);
             const pricePerShare = parseFloat(data.price_per_share);
@@ -184,6 +203,7 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                     >
                                         <option value="buy">Buy</option>
                                         <option value="sell">Sell</option>
+                                        <option value="split">Stock Split</option>
                                     </select>
                                     {errors.transaction_type && (
                                         <p className="text-red-600 text-sm mt-1">{errors.transaction_type}</p>
@@ -207,11 +227,51 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                     )}
                                 </div>
 
+                                {/* Split Ratio Fields */}
+                                {isSplit && (
+                                    <div className="grid gap-4 md:grid-cols-2">
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                                Split Ratio (From)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={data.split_ratio_from}
+                                                onChange={e => setData('split_ratio_from', e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                                placeholder="e.g., 1"
+                                                required
+                                            />
+                                            {errors.split_ratio_from && (
+                                                <p className="text-red-600 text-sm mt-1">{errors.split_ratio_from}</p>
+                                            )}
+                                        </div>
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                                Split Ratio (To)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={data.split_ratio_to}
+                                                onChange={e => setData('split_ratio_to', e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                                placeholder="e.g., 2"
+                                                required
+                                            />
+                                            {errors.split_ratio_to && (
+                                                <p className="text-red-600 text-sm mt-1">{errors.split_ratio_to}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+
                                 {/* Shares and Price */}
-                                <div className="grid gap-4 md:grid-cols-2">
+                                <div className={`grid gap-4 ${isSplit ? '' : 'md:grid-cols-2'}`}>
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                            {data.transaction_type === 'buy' ? 'Shares to Buy' : 'Shares to Sell'}
+                                            {isSplit ? 'New Shares Received' : data.transaction_type === 'buy' ? 'Shares to Buy' : 'Shares to Sell'}
                                         </label>
                                         <input
                                             type="number"
@@ -219,7 +279,7 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                             value={data.shares}
                                             onChange={e => setData('shares', e.target.value)}
                                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-                                            placeholder="e.g., 100"
+                                            placeholder={isSplit ? 'Additional shares received' : 'e.g., 100'}
                                             required
                                         />
                                         {errors.shares && (
@@ -227,33 +287,35 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                         )}
                                     </div>
 
-                                    <div>
-                                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                            Price per Share (TZS)
-                                        </label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            min="0"
-                                            value={data.price_per_share}
-                                            onChange={e => setData('price_per_share', e.target.value)}
-                                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-                                            placeholder="e.g., 1330.00"
-                                            required
-                                        />
-                                        {errors.price_per_share && (
-                                            <p className="text-red-600 text-sm mt-1">{errors.price_per_share}</p>
-                                        )}
-                                        {selectedTicker?.current_price && (
-                                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                                                Current price: {formatCurrency(selectedTicker.current_price)}
-                                            </p>
-                                        )}
-                                    </div>
+                                    {!isSplit && (
+                                        <div>
+                                            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                                Price per Share (TZS)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                value={data.price_per_share}
+                                                onChange={e => setData('price_per_share', e.target.value)}
+                                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                                                placeholder="e.g., 1330.00"
+                                                required
+                                            />
+                                            {errors.price_per_share && (
+                                                <p className="text-red-600 text-sm mt-1">{errors.price_per_share}</p>
+                                            )}
+                                            {selectedTicker?.current_price && (
+                                                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                                    Current price: {formatCurrency(selectedTicker.current_price)}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {/* Gross Amount Display */}
-                                {grossAmount > 0 && (
+                                {!isSplit && grossAmount > 0 && (
                                     <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
                                         <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
                                             Gross Amount: <span className="text-lg font-bold">{formatCurrency(grossAmount)}</span>
@@ -262,7 +324,7 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                 )}
 
                                 {/* Charges Section */}
-                                <div className="space-y-4">
+                                {!isSplit && <div className="space-y-4">
                                     <div className="flex items-center justify-between">
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                                             {useCalculatedCharges ? 'Total Charges (TZS)' : 'Total Charges (TZS) - Calculated'}
@@ -323,9 +385,10 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                             💡 Detailed breakdown shown in sidebar →
                                         </div>
                                     )}
-                                </div>
+                                </div>}
 
                                 {/* Transaction Cost (Total Amount) */}
+                                {!isSplit && (
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                                         {data.transaction_type === 'buy' ? 'Transaction Cost (TZS)' : 'Amount Received (TZS)'}
@@ -353,6 +416,7 @@ export default function CreateTransaction({ tickers }: CreateTransactionProps) {
                                         }
                                     </p>
                                 </div>
+                                )}
 
                                 {/* Funding Difference Section - Only for Buy transactions */}
                                 {data.transaction_type === 'buy' && (

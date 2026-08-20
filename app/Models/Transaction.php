@@ -52,6 +52,8 @@ class Transaction extends Model
         'price_per_share',
         'total_amount',
         'total_charges',
+        'split_ratio_from',
+        'split_ratio_to',
         'funded_amount',
         'control_number',
         'bank_reference',
@@ -65,6 +67,8 @@ class Transaction extends Model
         'total_amount' => 'decimal:2',
         'total_charges' => 'decimal:2',
         'funded_amount' => 'decimal:2',
+        'split_ratio_from' => 'integer',
+        'split_ratio_to' => 'integer',
     ];
 
 
@@ -106,6 +110,11 @@ class Transaction extends Model
     public function scopeSellTransactions(Builder $query): Builder
     {
         return $query->where('transaction_type', TransactionType::SELL);
+    }
+
+    public function scopeSplitTransactions(Builder $query): Builder
+    {
+        return $query->where('transaction_type', TransactionType::SPLIT);
     }
 
     /**
@@ -278,6 +287,11 @@ class Transaction extends Model
     public function isSell(): bool
     {
         return $this->transaction_type === TransactionType::SELL;
+    }
+
+    public function isSplit(): bool
+    {
+        return $this->transaction_type === TransactionType::SPLIT;
     }
 
     public function getTypeLabel(): string

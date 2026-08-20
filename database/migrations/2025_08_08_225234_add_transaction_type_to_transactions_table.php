@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::table('transactions', function (Blueprint $table) {
             // Add transaction type (buy/sell)
-            $table->enum('transaction_type', ['buy', 'sell'])->default('buy')->after('ticker_id');
+            $table->enum('transaction_type', ['buy', 'sell', 'split'])->default('buy')->after('ticker_id');
             
             // Rename columns to be neutral (not buy-specific)
             $table->renameColumn('shares_bought', 'shares');

@@ -12,7 +12,7 @@ interface Transaction {
         symbol: string;
         company_name: string;
     };
-    transaction_type: 'buy' | 'sell';
+    transaction_type: 'buy' | 'sell' | 'split';
     transaction_date: string;
     shares: number;
     price_per_share: number;

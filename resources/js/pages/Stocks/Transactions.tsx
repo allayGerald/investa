@@ -13,7 +13,7 @@ interface Transaction {
         symbol: string;
         company_name: string;
     };
-    transaction_type: 'buy' | 'sell';
+    transaction_type: 'buy' | 'sell' | 'split';
     transaction_date: string;
     shares: number;
     price_per_share: number;
@@ -151,6 +151,8 @@ export default function StockTransactions({
                                                 <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
                                                     transaction.transaction_type === 'buy' 
                                                         ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' 
+                                                        : transaction.transaction_type === 'split'
+                                                        ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300'
                                                         : 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300'
                                                 }`}>
                                                     {transaction.transaction_type.toUpperCase()}

@@ -37,7 +37,7 @@ class StockDetailResource extends JsonResource
                 'unrealized_profit_loss_percentage' => $this->formatPercentage($this->resource['unrealized_profit_loss_percentage']),
                 'price_vs_average_cost' => $this->formatCurrency($this->resource['price_vs_average_cost']),
                 'price_vs_average_cost_with_charges' => $this->formatCurrency($this->resource['price_vs_average_cost_with_charges']),
-                'is_profitable' => $this->resource['unrealized_profit_loss'] > 0,
+                'is_profitable' => ($this->resource['total_return'] ?? $this->resource['unrealized_profit_loss']) > 0,
             ],
             
             'total_shares_sold' => $this->when($this->resource['sell_transactions'] > 0, (int) $this->resource['total_shares_sold']),
@@ -52,7 +52,22 @@ class StockDetailResource extends JsonResource
             'realized_trading' => $this->when($this->resource['sell_transactions'] > 0, [
                 'total_shares_sold' => $this->resource['total_shares_sold'],
                 'total_sell_proceeds' => $this->formatCurrency($this->resource['total_sell_proceeds']),
+                'cost_basis_sold' => $this->formatCurrency($this->resource['cost_basis_sold'] ?? 0),
+                'realized_profit_loss' => $this->formatCurrency($this->resource['realized_profit_loss'] ?? 0),
+                'realized_profit_loss_percentage' => $this->formatPercentage($this->resource['realized_profit_loss_percentage'] ?? 0),
             ]),
+
+            'dividend_income' => [
+                'total_dividends_gross' => $this->formatCurrency($this->resource['total_dividends_gross'] ?? 0),
+                'total_dividends_net' => $this->formatCurrency($this->resource['total_dividends_net'] ?? 0),
+                'payment_count' => (int) ($this->resource['dividend_payment_count'] ?? 0),
+            ],
+
+            'total_return' => [
+                'amount' => $this->formatCurrency($this->resource['total_return'] ?? 0),
+                'percentage' => $this->formatPercentage($this->resource['total_return_percentage'] ?? 0),
+                'is_profitable' => ($this->resource['total_return'] ?? 0) > 0,
+            ],
             
             'time_metrics' => [
                 'average_days_held' => $this->resource['average_days_held'],

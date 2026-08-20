@@ -11,7 +11,7 @@ interface Transaction {
         symbol: string;
         company_name: string;
     };
-    transaction_type: 'buy' | 'sell';
+    transaction_type: 'buy' | 'sell' | 'split';
     transaction_date: string;
     shares: number;
     price_per_share: number;
@@ -392,6 +392,8 @@ export default function TransactionsIndex({ transactions, pagination, filters, t
                                                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                                                         transaction.transaction_type === 'buy' 
                                                             ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
+                                                            : transaction.transaction_type === 'split'
+                                                            ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
                                                             : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
                                                     }`}>
                                                         {transaction.transaction_type.toUpperCase()}
@@ -523,6 +525,8 @@ export default function TransactionsIndex({ transactions, pagination, filters, t
                                                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
                                                         transaction.transaction_type === 'buy' 
                                                             ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
+                                                            : transaction.transaction_type === 'split'
+                                                            ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
                                                             : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
                                                     }`}>
                                                         {transaction.transaction_type.toUpperCase()}

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\TransactionType;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -27,6 +28,8 @@ class TransactionResource extends JsonResource
             'total_charges' => $this->total_charges,
             'total_amount' => $this->total_amount,
             'transaction_date' => $this->transaction_date,
+            'split_ratio_from' => $this->split_ratio_from,
+            'split_ratio_to' => $this->split_ratio_to,
             
             // Funding fields (for tracking payment differences)
             'funded_amount' => $this->funded_amount,
@@ -47,13 +50,16 @@ class TransactionResource extends JsonResource
             
             // Calculated fields (only when ticker relationship is loaded)
             'current_amount' => $this->when($this->relationLoaded('ticker'), function () {
+                if ($this->transaction_type === TransactionType::SPLIT) return 0;
                 return $this->shares * ($this->ticker?->current_price ?? 0);
             }),
             'profit_loss' => $this->when($this->relationLoaded('ticker'), function () {
+                if ($this->transaction_type === TransactionType::SPLIT) return 0;
                 $currentAmount = $this->shares * ($this->ticker?->current_price ?? 0);
                 return $currentAmount - $this->total_amount;
             }),
             'profit_loss_percentage' => $this->when($this->relationLoaded('ticker'), function () {
+                if ($this->transaction_type === TransactionType::SPLIT) return 0.0;
                 $currentAmount = $this->shares * ($this->ticker?->current_price ?? 0);
                 $profitLoss = $currentAmount - $this->total_amount;
                 return $this->total_amount > 0 

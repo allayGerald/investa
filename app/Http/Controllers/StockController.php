@@ -33,6 +33,21 @@ class StockController extends Controller
         $dividendMetrics = $this->dividendService->getTickerDividendMetrics($user, $ticker);
         $recentDividends = $this->dividendService->getRecentDividendsForTicker($user, $ticker, 5);
         
+        // All-time dividend totals for this ticker
+        $allTimeDividends = $this->dividendService->getAllTimeDividendTotals($user, $ticker);
+        $stockDetails['total_dividends_gross'] = $allTimeDividends['total_gross'];
+        $stockDetails['total_dividends_net'] = $allTimeDividends['total_net'];
+        $stockDetails['dividend_payment_count'] = $allTimeDividends['payment_count'];
+
+        // Compute total return (unrealized + realized + dividends)
+        $totalReturn = $stockDetails['unrealized_profit_loss'] 
+            + $stockDetails['realized_profit_loss'] 
+            + $allTimeDividends['total_net'];
+        $totalInvested = $stockDetails['total_buy_cost_with_charges'];
+        $totalReturnPercentage = $totalInvested > 0 ? ($totalReturn / $totalInvested) * 100 : 0;
+        $stockDetails['total_return'] = round($totalReturn, 2);
+        $stockDetails['total_return_percentage'] = round($totalReturnPercentage, 2);
+
         $stockResource = new StockDetailResource($stockDetails);
         $transactionResources = TransactionResource::collection($recentTransactions);
         

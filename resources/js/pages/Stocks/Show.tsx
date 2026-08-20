@@ -15,7 +15,10 @@ import {
     Calculator,
     Percent,
     Banknote,
-    Pencil
+    Pencil,
+    Award,
+    ArrowUpDown,
+    Activity
 } from 'lucide-react';
 
 interface StockPosition {
@@ -81,6 +84,58 @@ interface StockPerformance {
     is_profitable: boolean;
 }
 
+interface RealizedTrading {
+    total_shares_sold: number;
+    total_sell_proceeds: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    cost_basis_sold: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    realized_profit_loss: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    realized_profit_loss_percentage: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+}
+
+interface DividendIncome {
+    total_dividends_gross: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    total_dividends_net: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    payment_count: number;
+}
+
+interface TotalReturn {
+    amount: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    percentage: {
+        raw: number;
+        formatted: string;
+        display: string;
+    };
+    is_profitable: boolean;
+}
+
 interface TransactionSummary {
     total_transactions: number;
     buy_transactions: number;
@@ -110,6 +165,9 @@ interface StockDetail {
     };
     position: StockPosition;
     performance: StockPerformance;
+    realized_trading?: RealizedTrading;
+    dividend_income: DividendIncome;
+    total_return: TotalReturn;
     transaction_summary: TransactionSummary;
     time_metrics: TimeMetrics;
 }
@@ -120,7 +178,7 @@ interface Transaction {
         symbol: string;
         company_name: string;
     };
-    transaction_type: 'buy' | 'sell';
+    transaction_type: 'buy' | 'sell' | 'split';
     transaction_date: string;
     shares: number;
     price_per_share: number;
@@ -182,10 +240,12 @@ export default function StockShow({ stock, recentTransactions, totalTransactions
         }
     };
 
-    const isProfit = stock.performance.is_profitable;
+    const isProfit = stock.total_return.is_profitable;
     const profitColor = isProfit ? 'text-green-600' : 'text-red-600';
     const profitBg = isProfit ? 'bg-green-50 dark:bg-green-900/20' : 'bg-red-50 dark:bg-red-900/20';
     const profitIcon = isProfit ? TrendingUp : TrendingDown;
+    
+    const unrealizedColor = stock.performance.unrealized_profit_loss.raw >= 0 ? 'text-green-600' : 'text-red-600';
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -215,20 +275,41 @@ export default function StockShow({ stock, recentTransactions, totalTransactions
                                 </p>
                             </div>
                         </div>
-                        <div className="flex space-x-3">
+                        <div className="flex flex-wrap gap-2">
                             <button
                                 onClick={() => setIsWhatIfModalOpen(true)}
                                 className="inline-flex items-center px-4 py-2 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 transition-colors"
                             >
                                 <Calculator className="h-4 w-4 mr-2" />
-                                What-If Calculator
+                                What-If
                             </button>
                             <Link
                                 href={`/transactions/create?ticker_id=${stock.ticker_id}`}
                                 className="inline-flex items-center px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors"
                             >
                                 <PlusCircle className="h-4 w-4 mr-2" />
-                                Add Transaction
+                                Transaction
+                            </Link>
+                            <Link
+                                href={`/dividends/create?ticker_id=${stock.ticker_id}`}
+                                className="inline-flex items-center px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors"
+                            >
+                                <Banknote className="h-4 w-4 mr-2" />
+                                Dividend
+                            </Link>
+                            <Link
+                                href={`/stocks/${stock.ticker_id}/history`}
+                                className="inline-flex items-center px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 text-sm font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                            >
+                                <BarChart3 className="h-4 w-4 mr-2" />
+                                Price History
+                            </Link>
+                            <Link
+                                href={`/stocks/${stock.ticker_id}/analysis`}
+                                className="inline-flex items-center px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 text-sm font-medium rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                            >
+                                <Activity className="h-4 w-4 mr-2" />
+                                Analysis
                             </Link>
                         </div>
                     </div>
@@ -266,16 +347,16 @@ export default function StockShow({ stock, recentTransactions, totalTransactions
                         </div>
                     </div>
 
-                    {/* Profit/Loss */}
+                    {/* Total Return */}
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <div className="flex items-center justify-between">
                             <div>
-                                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Unrealized P&L</p>
+                                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Return</p>
                                 <p className={`text-2xl font-bold mt-2 ${profitColor}`}>
-                                    {stock.performance.unrealized_profit_loss.display}
+                                    {stock.total_return.amount.display}
                                 </p>
                                 <p className={`text-sm mt-1 ${profitColor}`}>
-                                    {stock.performance.unrealized_profit_loss_percentage.formatted}
+                                    {stock.total_return.percentage.formatted}
                                 </p>
                             </div>
                             <div className={`p-3 rounded-lg ${profitBg}`}>
@@ -316,37 +397,119 @@ export default function StockShow({ stock, recentTransactions, totalTransactions
                     onClose={() => setIsWhatIfModalOpen(false)}
                 />
 
+                {/* Total Return Breakdown Banner */}
+                <div className={`rounded-lg shadow-sm border p-6 ${isProfit ? 'bg-green-50 dark:bg-green-900/10 border-green-200 dark:border-green-800' : 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800'}`}>
+                    <div className="flex items-center justify-between mb-3">
+                        <div className="flex items-center gap-2">
+                            <Award className={`h-5 w-5 ${profitColor}`} />
+                            <h3 className={`text-lg font-semibold ${profitColor}`}>Total Return</h3>
+                        </div>
+                        <div className="text-right">
+                            <span className={`text-2xl font-bold ${profitColor}`}>{stock.total_return.amount.formatted}</span>
+                            <span className={`ml-2 text-sm font-medium ${profitColor}`}>({stock.total_return.percentage.formatted})</span>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+                        <div className="flex justify-between sm:flex-col sm:items-center">
+                            <span className="text-sm text-gray-600 dark:text-gray-400">Unrealized P&L</span>
+                            <span className={`font-semibold ${unrealizedColor}`}>{stock.performance.unrealized_profit_loss.formatted}</span>
+                        </div>
+                        <div className="flex justify-between sm:flex-col sm:items-center">
+                            <span className="text-sm text-gray-600 dark:text-gray-400">Realized P&L</span>
+                            <span className={`font-semibold ${stock.realized_trading ? (stock.realized_trading.realized_profit_loss.raw >= 0 ? 'text-green-600' : 'text-red-600') : 'text-gray-500'}`}>
+                                {stock.realized_trading ? stock.realized_trading.realized_profit_loss.formatted : 'TZS 0.00'}
+                            </span>
+                        </div>
+                        <div className="flex justify-between sm:flex-col sm:items-center">
+                            <span className="text-sm text-gray-600 dark:text-gray-400">Dividend Income</span>
+                            <span className="font-semibold text-green-600">{stock.dividend_income.total_dividends_net.formatted}</span>
+                        </div>
+                    </div>
+                </div>
+
                 {/* Detailed Information */}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Investment Summary */}
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Investment Summary</h3>
                         <div className="space-y-4">
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">Total Buy Cost (Gross)</span>
-                                <span className="font-semibold text-gray-900 dark:text-white">{stock.position.total_buy_cost.formatted}</span>
+                            {/* Capital Deployed */}
+                            <div className="space-y-2">
+                                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Capital Deployed</p>
+                                <div className="flex justify-between">
+                                    <span className="text-gray-600 dark:text-gray-400">Total Invested (incl. charges)</span>
+                                    <span className="font-semibold text-gray-900 dark:text-white">{stock.position.total_buy_cost_with_charges.formatted}</span>
+                                </div>
+                                {stock.realized_trading && (
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600 dark:text-gray-400">Total Sell Proceeds</span>
+                                        <span className="font-semibold text-green-600">-{stock.realized_trading.total_sell_proceeds.formatted}</span>
+                                    </div>
+                                )}
+                                <div className="flex justify-between">
+                                    <span className="text-gray-600 dark:text-gray-400">Net Cash Outflow</span>
+                                    <span className={`font-semibold ${stock.position.net_cash_outflow.raw < 0 ? 'text-green-600' : 'text-gray-900 dark:text-white'}`}>{stock.position.net_cash_outflow.formatted}</span>
+                                </div>
                             </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">Cost Basis (Remaining Shares)</span>
-                                <span className="font-semibold text-gray-900 dark:text-white">{stock.position.cost_basis_remaining.formatted}</span>
+
+                            <hr className="border-gray-200 dark:border-gray-700" />
+
+                            {/* Current Position */}
+                            <div className="space-y-2">
+                                <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Current Position ({stock.position.total_shares} shares)</p>
+                                <div className="flex justify-between">
+                                    <span className="text-gray-600 dark:text-gray-400">Cost Basis (FIFO)</span>
+                                    <span className="font-semibold text-gray-900 dark:text-white">{stock.position.cost_basis_remaining.formatted}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-gray-600 dark:text-gray-400">Market Value</span>
+                                    <span className="font-semibold text-gray-900 dark:text-white">{stock.position.current_market_value.formatted}</span>
+                                </div>
+                                <div className={`flex justify-between ${unrealizedColor}`}>
+                                    <span className="font-medium">Unrealized P&L</span>
+                                    <span className="font-bold">{stock.performance.unrealized_profit_loss.formatted} ({stock.performance.unrealized_profit_loss_percentage.formatted})</span>
+                                </div>
                             </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">Net Cash Outflow</span>
-                                <span className={`font-semibold ${stock.position.net_cash_outflow.raw < 0 ? 'text-green-600' : 'text-gray-900 dark:text-white'}`}>{stock.position.net_cash_outflow.formatted}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">Current Market Value</span>
-                                <span className="font-semibold text-gray-900 dark:text-white">{stock.position.current_market_value.formatted}</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">Total Charges Paid</span>
-                                <span className="font-semibold text-gray-900 dark:text-white">{stock.transaction_summary.total_charges_paid.formatted}</span>
-                            </div>
-                            <hr />
-                            <div className={`flex justify-between ${profitColor}`}>
-                                <span className="font-medium">Unrealized P&L</span>
-                                <span className="font-bold">{stock.performance.unrealized_profit_loss.formatted}</span>
-                            </div>
+
+                            {/* Realized Trading */}
+                            {stock.realized_trading && (
+                                <>
+                                    <hr className="border-gray-200 dark:border-gray-700" />
+                                    <div className="space-y-2">
+                                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Realized Trading ({stock.realized_trading.total_shares_sold} shares sold)</p>
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-600 dark:text-gray-400">Cost Basis of Sold (FIFO)</span>
+                                            <span className="font-semibold text-gray-900 dark:text-white">{stock.realized_trading.cost_basis_sold.formatted}</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-600 dark:text-gray-400">Sell Proceeds (net)</span>
+                                            <span className="font-semibold text-gray-900 dark:text-white">{stock.realized_trading.total_sell_proceeds.formatted}</span>
+                                        </div>
+                                        <div className={`flex justify-between ${stock.realized_trading.realized_profit_loss.raw >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                            <span className="font-medium">Realized P&L</span>
+                                            <span className="font-bold">{stock.realized_trading.realized_profit_loss.formatted} ({stock.realized_trading.realized_profit_loss_percentage.formatted})</span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+
+                            {/* Dividend Income */}
+                            {stock.dividend_income.payment_count > 0 && (
+                                <>
+                                    <hr className="border-gray-200 dark:border-gray-700" />
+                                    <div className="space-y-2">
+                                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Dividend Income ({stock.dividend_income.payment_count} payments)</p>
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-600 dark:text-gray-400">Total Received (gross)</span>
+                                            <span className="font-semibold text-gray-900 dark:text-white">{stock.dividend_income.total_dividends_gross.formatted}</span>
+                                        </div>
+                                        <div className="flex justify-between text-green-600">
+                                            <span className="font-medium">Net After Tax</span>
+                                            <span className="font-bold">{stock.dividend_income.total_dividends_net.formatted}</span>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
                         </div>
                     </div>
 
@@ -366,7 +529,11 @@ export default function StockShow({ stock, recentTransactions, totalTransactions
                                 <span className="text-gray-600 dark:text-gray-400">Sell Transactions</span>
                                 <span className="font-semibold text-red-600">{stock.transaction_summary.sell_transactions}</span>
                             </div>
-                            <hr />
+                            <div className="flex justify-between">
+                                <span className="text-gray-600 dark:text-gray-400">Total Charges Paid</span>
+                                <span className="font-semibold text-gray-900 dark:text-white">{stock.transaction_summary.total_charges_paid.formatted}</span>
+                            </div>
+                            <hr className="border-gray-200 dark:border-gray-700" />
                             <div className="flex justify-between">
                                 <span className="text-gray-600 dark:text-gray-400">Avg Days Held</span>
                                 <span className="font-semibold text-gray-900 dark:text-white">{stock.time_metrics.average_days_held} days</span>
@@ -549,6 +716,8 @@ export default function StockShow({ stock, recentTransactions, totalTransactions
                                             <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
                                                 transaction.transaction_type === 'buy' 
                                                     ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300' 
+                                                    : transaction.transaction_type === 'split'
+                                                    ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300'
                                                     : 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300'
                                             }`}>
                                                 {transaction.transaction_type.toUpperCase()}

@@ -191,6 +191,28 @@ class DividendService
             ->get();
     }
 
+    /**
+     * Get all-time dividend totals for a specific ticker
+     */
+    public function getAllTimeDividendTotals(User $user, int $tickerId): array
+    {
+        $totals = DB::table('dividends')
+            ->where('user_id', $user->id)
+            ->where('ticker_id', $tickerId)
+            ->selectRaw('
+                COALESCE(SUM(total_amount), 0) as total_gross,
+                COALESCE(SUM(COALESCE(net_amount, total_amount - COALESCE(tax_withheld, 0))), 0) as total_net,
+                COUNT(*) as payment_count
+            ')
+            ->first();
+
+        return [
+            'total_gross' => (float) ($totals->total_gross ?? 0),
+            'total_net' => (float) ($totals->total_net ?? 0),
+            'payment_count' => (int) ($totals->payment_count ?? 0),
+        ];
+    }
+
     private function estimatePaymentFrequency(int $ttmPaymentCount): int
     {
         return match (true) {

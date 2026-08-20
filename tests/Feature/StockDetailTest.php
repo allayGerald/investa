@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\TransactionType;
+use App\Models\Dividend;
 use App\Models\Ticker;
 use App\Models\Transaction;
 use App\Models\User;
@@ -328,6 +329,184 @@ class StockDetailTest extends TestCase
         $response->assertInertia(fn ($page) => 
             $page->component('Stocks/Show')
                 ->where('stock.time_metrics.average_days_held', fn($value) => $value >= 98 && $value <= 102)
+        );
+    }
+
+    public function test_fifo_cost_basis_with_multiple_lots_and_partial_sell(): void
+    {
+        // Buy 100 shares @ 500 (cheap lot) - total with charges = 50,850
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'transaction_type' => TransactionType::BUY,
+            'transaction_date' => now()->subDays(60),
+            'shares' => 100,
+            'price_per_share' => 500.00,
+            'total_amount' => 50850.00, // Including charges
+            'total_charges' => 850.00,
+        ]);
+
+        // Buy 50 shares @ 900 (expensive lot) - total with charges = 46,350
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'transaction_type' => TransactionType::BUY,
+            'transaction_date' => now()->subDays(30),
+            'shares' => 50,
+            'price_per_share' => 900.00,
+            'total_amount' => 46350.00, // Including charges
+            'total_charges' => 1350.00,
+        ]);
+
+        // Sell 100 shares (should consume all of Lot 1 under FIFO)
+        // Sell proceeds net of charges = 78,000
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'transaction_type' => TransactionType::SELL,
+            'transaction_date' => now()->subDays(10),
+            'shares' => 100,
+            'price_per_share' => 800.00,
+            'total_amount' => 78000.00, // Net proceeds after charges
+            'total_charges' => 2000.00,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get("/stocks/{$this->ticker->id}");
+
+        $response->assertOk();
+
+        // FIFO: Lot 1 (100 @ 508.50 cost/share) fully consumed by sell
+        // Remaining: Lot 2 = 50 shares at 927.00 cost/share
+        // Cost basis remaining = 50 * 927.00 = 46,350
+        // Current market value = 50 * 1000 = 50,000
+        // Unrealized P/L = 50,000 - 46,350 = 3,650
+        // Realized P/L = 78,000 - 50,850 = 27,150
+        $response->assertInertia(fn ($page) => 
+            $page->component('Stocks/Show')
+                ->where('stock.position.total_shares', 50)
+                ->where('stock.position.cost_basis_remaining.raw', fn($value) => abs($value - 46350.00) < 0.01)
+                ->where('stock.position.current_market_value.raw', fn($value) => abs($value - 50000.00) < 0.01)
+                ->where('stock.performance.unrealized_profit_loss.raw', fn($value) => abs($value - 3650.00) < 0.01)
+                ->has('stock.realized_trading')
+                ->where('stock.realized_trading.realized_profit_loss.raw', fn($value) => abs($value - 27150.00) < 0.01)
+                ->where('stock.realized_trading.total_shares_sold', 100)
+        );
+    }
+
+    public function test_total_return_includes_dividends(): void
+    {
+        // Buy 100 shares
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'transaction_type' => TransactionType::BUY,
+            'transaction_date' => now()->subDays(90),
+            'shares' => 100,
+            'price_per_share' => 800.00,
+            'total_amount' => 81360.00, // Including charges
+            'total_charges' => 1360.00,
+        ]);
+
+        // Receive dividends (all-time net = 5,000)
+        Dividend::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'ex_dividend_date' => now()->subDays(60),
+            'amount_per_share' => 30.00,
+            'shares_held' => 100,
+            'total_amount' => 3000.00,
+            'net_amount' => 2700.00,
+            'tax_withheld' => 300.00,
+        ]);
+
+        Dividend::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'ex_dividend_date' => now()->subDays(30),
+            'amount_per_share' => 25.00,
+            'shares_held' => 100,
+            'total_amount' => 2500.00,
+            'net_amount' => 2300.00,
+            'tax_withheld' => 200.00,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get("/stocks/{$this->ticker->id}");
+
+        $response->assertOk();
+
+        // Unrealized P/L = (100 * 1000) - 81,360 = 18,640
+        // Realized P/L = 0 (no sells)
+        // Net dividends = 2,700 + 2,300 = 5,000
+        // Total Return = 18,640 + 0 + 5,000 = 23,640
+        // Total Return % = 23,640 / 81,360 = 29.06%
+        $response->assertInertia(fn ($page) => 
+            $page->component('Stocks/Show')
+                ->where('stock.total_return.amount.raw', fn($value) => abs($value - 23640.00) < 0.01)
+                ->where('stock.total_return.percentage.raw', fn($value) => abs($value - 29.06) < 0.1)
+                ->where('stock.total_return.is_profitable', true)
+                ->where('stock.dividend_income.payment_count', 2)
+                ->where('stock.dividend_income.total_dividends_net.raw', fn($value) => abs($value - 5000.00) < 0.01)
+        );
+    }
+
+    public function test_total_return_with_sells_and_dividends(): void
+    {
+        // Buy 100 shares @ 800 (total with charges = 81,360)
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'transaction_type' => TransactionType::BUY,
+            'transaction_date' => now()->subDays(90),
+            'shares' => 100,
+            'price_per_share' => 800.00,
+            'total_amount' => 81360.00,
+            'total_charges' => 1360.00,
+        ]);
+
+        // Sell 30 shares (net proceeds = 28,015.50)
+        Transaction::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'transaction_type' => TransactionType::SELL,
+            'transaction_date' => now()->subDays(50),
+            'shares' => 30,
+            'price_per_share' => 950.00,
+            'total_amount' => 28015.50, // net of charges
+            'total_charges' => 484.50,
+        ]);
+
+        // Dividend (net = 3,500)
+        Dividend::factory()->create([
+            'user_id' => $this->user->id,
+            'ticker_id' => $this->ticker->id,
+            'ex_dividend_date' => now()->subDays(30),
+            'amount_per_share' => 50.00,
+            'shares_held' => 70,
+            'total_amount' => 3500.00,
+            'net_amount' => 3500.00,
+            'tax_withheld' => 0,
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->get("/stocks/{$this->ticker->id}");
+
+        $response->assertOk();
+
+        // FIFO: single lot, cost/share = 81,360/100 = 813.60
+        // Remaining: 70 shares, cost basis = 70 * 813.60 = 56,952
+        // Unrealized P/L = (70 * 1000) - 56,952 = 13,048
+        // Realized P/L = 28,015.50 - (30 * 813.60) = 28,015.50 - 24,408 = 3,607.50
+        // Total Return = 13,048 + 3,607.50 + 3,500 = 20,155.50
+        // Total Return % = 20,155.50 / 81,360 = 24.77%
+        $response->assertInertia(fn ($page) => 
+            $page->component('Stocks/Show')
+                ->where('stock.position.total_shares', 70)
+                ->where('stock.total_return.amount.raw', fn($value) => abs($value - 20155.50) < 1.0)
+                ->where('stock.total_return.is_profitable', true)
+                ->where('stock.realized_trading.realized_profit_loss.raw', fn($value) => abs($value - 3607.50) < 1.0)
+                ->where('stock.dividend_income.total_dividends_net.raw', fn($value) => abs($value - 3500.00) < 0.01)
         );
     }
 }
