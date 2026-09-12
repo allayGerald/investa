@@ -17,22 +17,22 @@ class PortfolioService
         $summary = DB::table('transactions')
             ->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
             ->where('transactions.user_id', $user->id)
-            ->selectRaw('
-                SUM(CASE WHEN transaction_type = "buy" THEN total_amount WHEN transaction_type = "sell" THEN -total_amount ELSE 0 END) as total_investment,
-                SUM(CASE WHEN transaction_type = "sell" THEN -shares ELSE shares END) as total_shares,
+            ->selectRaw("
+                SUM(CASE WHEN transaction_type = 'buy' THEN total_amount WHEN transaction_type = 'sell' THEN -total_amount ELSE 0 END) as total_investment,
+                SUM(CASE WHEN transaction_type = 'sell' THEN -shares ELSE shares END) as total_shares,
                 COUNT(*) as transaction_count
-            ')
+            ")
             ->first();
 
         // Count unique tickers with positive holdings (current portfolio)
         $uniqueTickers = DB::table('transactions')
             ->where('transactions.user_id', $user->id)
-            ->selectRaw('
+            ->selectRaw("
                 ticker_id,
-                SUM(CASE WHEN transaction_type = "sell" THEN -shares ELSE shares END) as net_shares
-            ')
+                SUM(CASE WHEN transaction_type = 'sell' THEN -shares ELSE shares END) as net_shares
+            ")
             ->groupBy('ticker_id')
-            ->havingRaw('SUM(CASE WHEN transaction_type = "sell" THEN -shares ELSE shares END) > 0')
+            ->havingRaw("SUM(CASE WHEN transaction_type = 'sell' THEN -shares ELSE shares END) > 0")
             ->count();
 
         // If no transactions, return empty summary
@@ -51,13 +51,13 @@ class PortfolioService
         $currentValue = DB::table('transactions')
             ->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
             ->where('transactions.user_id', $user->id)
-            ->selectRaw('
+            ->selectRaw("
                 SUM(
-                    (CASE WHEN transaction_type = "sell" THEN -shares ELSE shares END) * tickers.current_price
+                    (CASE WHEN transaction_type = 'sell' THEN -shares ELSE shares END) * tickers.current_price
                 ) as current_value
-            ')
+            ")
             ->groupBy('tickers.id')
-            ->havingRaw('SUM(CASE WHEN transaction_type = "sell" THEN -shares ELSE shares END) > 0')
+            ->havingRaw("SUM(CASE WHEN transaction_type = 'sell' THEN -shares ELSE shares END) > 0")
             ->get()
             ->sum('current_value');
 
@@ -176,25 +176,26 @@ class PortfolioService
             ->join('tickers', 'transactions.ticker_id', '=', 'tickers.id')
             ->where('transactions.user_id', $user->id)
             ->where('transactions.ticker_id', $tickerId)
-            ->selectRaw('
+            ->groupBy('tickers.id', 'tickers.symbol', 'tickers.company_name', 'tickers.sector', 'tickers.current_price')
+            ->selectRaw("
                 tickers.symbol,
                 tickers.company_name,
                 tickers.sector,
                 tickers.current_price,
-                SUM(CASE WHEN transaction_type = "sell" THEN -shares ELSE shares END) as total_shares,
-                SUM(CASE WHEN transaction_type = "buy" THEN total_amount WHEN transaction_type = "sell" THEN -total_amount ELSE 0 END) as net_investment,
+                SUM(CASE WHEN transaction_type = 'sell' THEN -shares ELSE shares END) as total_shares,
+                SUM(CASE WHEN transaction_type = 'buy' THEN total_amount WHEN transaction_type = 'sell' THEN -total_amount ELSE 0 END) as net_investment,
                 SUM(total_charges) as total_charges_paid,
-                SUM(CASE WHEN transaction_type = "sell" THEN total_amount ELSE 0 END) as total_sell_proceeds,
-                SUM(CASE WHEN transaction_type = "sell" THEN shares ELSE 0 END) as total_shares_sold,
-                SUM(CASE WHEN transaction_type = "buy" THEN shares * price_per_share ELSE 0 END) as total_buy_cost,
-                SUM(CASE WHEN transaction_type = "buy" THEN total_amount ELSE 0 END) as total_buy_cost_with_charges,
-                SUM(CASE WHEN transaction_type = "buy" THEN shares ELSE 0 END) as total_shares_bought,
+                SUM(CASE WHEN transaction_type = 'sell' THEN total_amount ELSE 0 END) as total_sell_proceeds,
+                SUM(CASE WHEN transaction_type = 'sell' THEN shares ELSE 0 END) as total_shares_sold,
+                SUM(CASE WHEN transaction_type = 'buy' THEN shares * price_per_share ELSE 0 END) as total_buy_cost,
+                SUM(CASE WHEN transaction_type = 'buy' THEN total_amount ELSE 0 END) as total_buy_cost_with_charges,
+                SUM(CASE WHEN transaction_type = 'buy' THEN shares ELSE 0 END) as total_shares_bought,
                 COUNT(*) as total_transactions,
-                COUNT(CASE WHEN transaction_type = "buy" THEN 1 END) as buy_transactions,
-                COUNT(CASE WHEN transaction_type = "sell" THEN 1 END) as sell_transactions,
+                COUNT(CASE WHEN transaction_type = 'buy' THEN 1 END) as buy_transactions,
+                COUNT(CASE WHEN transaction_type = 'sell' THEN 1 END) as sell_transactions,
                 MIN(transaction_date) as first_transaction_date,
                 MAX(transaction_date) as last_transaction_date
-            ')
+            ")
             ->first();
 
         if (!$stockSummary || $stockSummary->total_shares <= 0) {

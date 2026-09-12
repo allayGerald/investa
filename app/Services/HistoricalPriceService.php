@@ -100,6 +100,54 @@ class HistoricalPriceService
     }
 
     /**
+     * Lightweight chart series: only date, close, volume — no derived indicators.
+     * Returns full range, ascending by date.
+     *
+     * @return list<array{date: string, close: float|null, volume: int|null}>
+     */
+    public function getChartSeries(Ticker $ticker, ?CarbonInterface $from = null, ?CarbonInterface $to = null): array
+    {
+        return $ticker->dailyPrices()
+            ->when($from, fn ($q) => $q->whereDate('trading_date', '>=', $from->format('Y-m-d')))
+            ->when($to, fn ($q) => $q->whereDate('trading_date', '<=', $to->format('Y-m-d')))
+            ->orderBy('trading_date')
+            ->get(['trading_date', 'closing_price', 'volume'])
+            ->map(fn ($row) => [
+                'date' => $row->trading_date->format('Y-m-d'),
+                'close' => $row->closing_price !== null ? (float) $row->closing_price : null,
+                'volume' => $row->volume !== null ? (int) $row->volume : null,
+            ])
+            ->all();
+    }
+
+    /**
+     * Paginated history sorted most-recent-first.
+     *
+     * Derived indicators are computed over the full range first (they depend on
+     * ordering / prior rows), then the collection is reversed and sliced.
+     *
+     * @return array{data: array<int, array<string, mixed>>, meta: array{current_page: int, last_page: int, per_page: int, total: int}}
+     */
+    public function getHistoryPaginated(Ticker $ticker, ?CarbonInterface $from = null, ?CarbonInterface $to = null, int $page = 1, int $perPage = 30): array
+    {
+        $all = $this->getHistory($ticker, $from, $to)->reverse()->values();
+
+        $total = $all->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = max(1, min($page, $lastPage));
+
+        return [
+            'data' => $all->slice(($page - 1) * $perPage, $perPage)->values()->all(),
+            'meta' => [
+                'current_page' => $page,
+                'last_page' => $lastPage,
+                'per_page' => $perPage,
+                'total' => $total,
+            ],
+        ];
+    }
+
+    /**
      * @param  array<int, int|float>  $values
      */
     private function median(array $values): float

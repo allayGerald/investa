@@ -34,7 +34,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('market', [MarketHistoryController::class, 'index'])->name('market.index');
 
     // Legacy per-ticker routes (redirect to unified page for UI, keep for deep links)
-    Route::get('stocks/{ticker}/history', fn (\App\Models\Ticker $ticker, \Illuminate\Http\Request $r) => redirect()->route('market.index', array_filter(['ticker' => $ticker->id, 'tab' => 'history', 'from' => $r->from, 'to' => $r->to])))->name('stocks.history');
+    Route::get('stocks/{ticker}/history', fn (\App\Models\Ticker $ticker) => redirect()->route('market.index', ['ticker' => $ticker->id, 'tab' => 'history']))->name('stocks.history');
     Route::get('stocks/{ticker}/analysis', fn (\App\Models\Ticker $ticker) => redirect()->route('market.index', ['ticker' => $ticker->id, 'tab' => 'analysis']))->name('stocks.analysis');
     Route::get('api/tickers/{ticker}/history', [MarketHistoryController::class, 'history'])->name('api.tickers.history');
     

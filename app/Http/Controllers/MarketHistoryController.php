@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Ticker;
 use App\Services\Analysis\TickerAnalysisService;
 use App\Services\HistoricalPriceService;
+use App\Services\MarketSummaryService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,44 +17,63 @@ class MarketHistoryController extends Controller
     public function __construct(
         private readonly HistoricalPriceService $historicalPriceService,
         private readonly TickerAnalysisService $analysisService,
+        private readonly MarketSummaryService $marketSummaryService,
     ) {}
 
+    private const EMPTY_HISTORY = ['data' => [], 'meta' => ['current_page' => 1, 'last_page' => 1, 'per_page' => 30, 'total' => 0]];
+
+    private const PERIODS = ['1w', '1m', '3m', '6m', '1y', 'all'];
+
     /**
-     * Unified market page with ticker selector and tabs.
+     * Unified market page: summary landing (no ticker) or per-stock tabs.
      */
     public function index(Request $request): InertiaResponse
     {
         $validated = $request->validate([
             'ticker' => ['nullable', 'integer', 'exists:tickers,id'],
             'tab' => ['nullable', 'in:history,analysis'],
-            'from' => ['nullable', 'date'],
-            'to' => ['nullable', 'date', 'after_or_equal:from'],
+            'period' => ['nullable', 'in:1d,1w,1m,3m,6m,1y,all'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $tab = $validated['tab'] ?? 'analysis';
-        $ticker = isset($validated['ticker'])
-            ? Ticker::findOrFail($validated['ticker'])
-            : Ticker::orderBy('symbol')->first();
+        // ── Summary landing (no ticker selected) ──────────────────────
+        if (! isset($validated['ticker'])) {
+            $period = $validated['period'] ?? '1d';
 
-        if (! $ticker) {
             return Inertia::render('Market/Index', [
+                'view' => 'summary',
+                'summary' => $this->marketSummaryService->getSummary($period),
+                'summaryPeriod' => $period,
+                // Provide empty defaults so the frontend types are satisfied
                 'ticker' => null,
-                'tab' => $tab,
-                'history' => [],
+                'tab' => 'analysis',
+                'history' => self::EMPTY_HISTORY,
+                'chartSeries' => [],
                 'assessment' => ['available' => false, 'obs_count' => 0],
-                'range' => ['from' => now()->subMonths(6)->format('Y-m-d'), 'to' => now()->format('Y-m-d')],
+                'historyPeriod' => '6m',
             ]);
         }
 
-        [$from, $to] = $this->resolveRange($request);
+        // ── Per-stock view ────────────────────────────────────────────
+        $tab = $validated['tab'] ?? 'analysis';
+        $ticker = Ticker::findOrFail($validated['ticker']);
+
+        $historyPeriod = $validated['period'] ?? '6m';
+        [$from, $to] = $this->resolvePeriod($historyPeriod);
+        $page = (int) ($validated['page'] ?? 1);
+
         $history = $tab === 'history'
-            ? $this->historicalPriceService->getHistory($ticker, $from, $to)->values()->all()
+            ? $this->historicalPriceService->getHistoryPaginated($ticker, $from, $to, $page)
+            : self::EMPTY_HISTORY;
+        $chartSeries = $tab === 'history'
+            ? $this->historicalPriceService->getChartSeries($ticker, $from, $to)
             : [];
         $assessment = $tab === 'analysis'
             ? $this->analysisService->analyze($ticker)
             : ['available' => false, 'obs_count' => 0];
 
         return Inertia::render('Market/Index', [
+            'view' => 'ticker',
             'ticker' => [
                 'id' => $ticker->id,
                 'symbol' => $ticker->symbol,
@@ -62,11 +82,12 @@ class MarketHistoryController extends Controller
             ],
             'tab' => $tab,
             'history' => $history,
+            'chartSeries' => $chartSeries,
             'assessment' => $assessment,
-            'range' => [
-                'from' => $from->format('Y-m-d'),
-                'to' => $to->format('Y-m-d'),
-            ],
+            'historyPeriod' => $historyPeriod,
+            // Summary not needed in ticker view
+            'summary' => null,
+            'summaryPeriod' => '1d',
         ]);
     }
 
@@ -132,6 +153,28 @@ class MarketHistoryController extends Controller
     }
 
     /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function resolvePeriod(string $period): array
+    {
+        $to = Carbon::now()->endOfDay();
+
+        $from = match ($period) {
+            '1w' => $to->copy()->subWeek(),
+            '1m' => $to->copy()->subMonth(),
+            '3m' => $to->copy()->subMonths(3),
+            '6m' => $to->copy()->subMonths(6),
+            '1y' => $to->copy()->subYear(),
+            'all' => Carbon::create(2000, 1, 1),
+            default => $to->copy()->subMonths(6),
+        };
+
+        return [$from->startOfDay(), $to];
+    }
+
+    /**
+     * Legacy resolveRange for the JSON API endpoint.
+     *
      * @return array{0: Carbon, 1: Carbon}
      */
     private function resolveRange(Request $request): array

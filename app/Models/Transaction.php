@@ -235,23 +235,23 @@ class Transaction extends Model
                 'tickers.sector as ticker_sector',
                 'tickers.current_price as ticker_current_price',
                 // Net shares calculation (buys - sells)
-                DB::raw('CASE 
-                    WHEN transactions.transaction_type = "buy" THEN transactions.shares 
+                DB::raw("CASE 
+                    WHEN transactions.transaction_type = 'buy' THEN transactions.shares 
                     ELSE -transactions.shares 
-                END as net_shares'),
+                END as net_shares"),
                 // Investment amount calculation (buy costs - sell proceeds)
-                DB::raw('CASE 
-                    WHEN transactions.transaction_type = "buy" THEN transactions.total_amount 
+                DB::raw("CASE 
+                    WHEN transactions.transaction_type = 'buy' THEN transactions.total_amount 
                     ELSE -transactions.total_amount 
-                END as net_investment'),
+                END as net_investment"),
                 // Total charges
                 'transactions.total_charges',
                 // Current value for this transaction
-                DB::raw('CASE 
-                    WHEN transactions.transaction_type = "buy" 
+                DB::raw("CASE 
+                    WHEN transactions.transaction_type = 'buy' 
                     THEN (transactions.shares * tickers.current_price)
                     ELSE 0 
-                END as current_value')
+                END as current_value")
             ]);
     }
     // Accessors
